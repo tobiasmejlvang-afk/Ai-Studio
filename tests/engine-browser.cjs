@@ -16,9 +16,9 @@ const server = http.createServer((request, response) => {
     createReadStream(path.join(__dirname, '..', request.url.slice(1))).pipe(response);
     return;
   }
-  if (request.url === '/nordkysten-demo.svg') {
-    response.setHeader('content-type', 'image/svg+xml');
-    const stream = createReadStream(path.join(__dirname, '..', 'assets', 'nordkysten-demo.svg'));
+  if (request.url === '/coast.jpg') {
+    response.setHeader('content-type', 'image/jpeg');
+    const stream = createReadStream(path.join(__dirname, '..', 'assets', 'coast.jpg'));
     stream.on('error', () => response.end());
     stream.pipe(response);
     return;
@@ -153,12 +153,9 @@ async function main() {
       paused.abort();
       try { await promise; } catch (error) { observed.abort = error.name; }
       const downloads = [proof.blob, result.blob, await contact.canvas.convertToBlob()];
-      const source = new Image();
-      source.src = '/nordkysten-demo.svg';
-      await source.decode();
-      const demoCanvas = new OffscreenCanvas(source.naturalWidth, source.naturalHeight);
-      demoCanvas.getContext('2d').drawImage(source, 0, 0);
-      const coast = await demoCanvas.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
+      const demoResponse = await fetch('/coast.jpg');
+      if (!demoResponse.ok) throw new Error(`Nordkysten gav HTTP ${demoResponse.status}.`);
+      const coast = await demoResponse.blob();
       const demo = await Optics.inspect(coast);
       observed.demo = { dimensions: [demo.width, demo.height], sky: demo.sky, luma: demo.luma, highlights: demo.highlights, suggestions: demo.suggestions.map(item => item.id) };
       const sky = demo.suggestions.find(suggestion => suggestion.id === 'sky');

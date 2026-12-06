@@ -8,6 +8,7 @@
     logos: {
       steel: {label: "Stål", src: "assets/bisse/kamera-staal.png"},
       gold: {label: "Guld", src: "assets/bisse/kamera-guld.png"},
+      neon: {label: "Neon", src: "assets/bisse/kamera-neon.png"},
     },
   };
   if (typeof module === "object" && module.exports) module.exports = brand;

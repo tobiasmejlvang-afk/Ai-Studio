@@ -81,7 +81,7 @@
   async function inspect(item) { return item.info ||= await Engine.inspect(image(item)); }
   function thumb(item) {
     if (!thumbnails.has(item.id)) {
-      thumbnails.set(item.id, item.demo ? "assets/nordkysten-demo.svg" : "");
+      thumbnails.set(item.id, item.demo ? "assets/coast.jpg" : "");
       render(item, Engine.defaults(), {maxSide:220, format:"image/webp", quality:.74}).then(result => {
         if (!project.assets.some(asset => asset.id === item.id && asset.blob === item.blob)) return;
         const url = URL.createObjectURL(result.blob);
@@ -1082,15 +1082,9 @@
     } catch (error) { notify(errorMessage(error),true); }
     refresh();
     try {
-      const demo=new Image();
-      demo.src="assets/nordkysten-demo.svg";
-      await demo.decode();
-      const canvas=document.createElement("canvas");
-      canvas.width=demo.naturalWidth;
-      canvas.height=demo.naturalHeight;
-      canvas.getContext("2d").drawImage(demo,0,0);
-      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.92));
-      if (!blob) throw Error("Demobilledet kunne ikke klargøres.");
+      const response=await fetch("assets/coast.jpg");
+      if(!response.ok) throw Error("Demobilledet er utilgængeligt.");
+      const blob=await response.blob();
       if (!project.assets.length) {
         const sample=await importFiles([new File([blob],"Nordkysten.jpg",{type:"image/jpeg"})],{demo:true,folder:"Demomateriale"});
         if (sample?.[0]) {

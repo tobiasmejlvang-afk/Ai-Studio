@@ -6,7 +6,7 @@ Dansk billedstudio med lokal redigering og Grafit / Rav-identitet. Navn, version
 
 1. Udpak ZIP-filen og åbn **Start-Bisses-Ai-Studio.cmd** på Windows. Startprogrammet bruger Node.js 20 eller nyere og kan også finde den Node-installation, Codex leverer på denne pc.
 2. Åbn [Bisse’s Ai Studio lokalt](http://127.0.0.1:47612/), hvis fanen ikke åbner selv. Lad servervinduet stå åbent, mens du arbejder. Den tilsvarende terminalkommando er `node server.cjs`. Luk servervinduet fra en ældre Glassline-version, hvis det bruger porten.
-3. Vælg **Importér** eller prøv Nordkysten, en syntetisk kystscene, som browseren opretter fra `assets/nordkysten-demo.svg`. Åbn **AI-studie** for at se målingerne. Når analysen finder et muligt forbedringspunkt, kan du åbne **Se forslag**, justere styrken og vælge **Anvend** eller **Afvis**.
+3. Vælg **Importér** eller prøv det syntetiske demobillede Nordkysten fra `assets/coast.jpg`. Åbn **AI-studie** for at se målingerne. Når analysen finder et muligt forbedringspunkt, kan du åbne **Se forslag**, justere styrken og vælge **Anvend** eller **Afvis**.
 4. Vælg **Gem projekt** for en flytbar projektfil med endelsen `.bisse`. **Åbn projekt** læser samme fil med originaler, masker, historik, versioner og indstillinger. Vælg **Eksportér** for en færdig billedkopi eller et separat godkendelsesark.
 
 På denne Windows-pc genbruger startprogrammet Nodes og Pythons Codex-installationer, hvis de er tilgængelige. Kør installationsprogrammerne i GitHub-udgaven for at hente MI-GAN-vægte og Windows x64-pakker til Python 3.12. En anden pc skal have Node.js 20 eller nyere og en 64-bit Python 3.12. Sæt `GLASSLINE_PYTHON` til den Python, der skal køre komponenterne, hvis den ligger et andet sted. Ved manglende pakker kan du køre `Installer-billeddekodere.ps1` og `Installer-lokal-model.cmd`. Installerne kan hente pakker, hvis nødvendigt.
@@ -15,7 +15,7 @@ Brug samme browserprofil og samme adresse som i Glassline for at fortsætte fra 
 
 ## Udseende og eksponeringsskive
 
-Vælg **Indstillinger → Udseende** for Grafit / Rav, Perlemor og kameralogoerne Stål og Guld. Stål er standard. På kompakte skærme vises appikonet i topbjælken. Valgene gemmes i projektet.
+Vælg **Indstillinger → Udseende** for Grafit / Rav, Perlemor og kameralogoerne Stål, Guld og Neon. Stål er standard. På kompakte skærme vises appikonet i topbjælken. Valgene gemmes i projektet.
 
 I **Redigering → Toner** kan du dreje eksponeringsskiven eller bruge skyderen og talfeltet. Med skiven i fokus justerer piletasterne med 0,05 EV, Page Up og Page Down med 0,5 EV, og Home og End vælger skalaens yderpunkter. De bruger alle den fælles redigeringshistorik.
 

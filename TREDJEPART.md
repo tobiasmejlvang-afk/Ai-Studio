@@ -2,8 +2,8 @@
 
 - Kamera-logoer, appikon og de oprindelige værktøjsikoner stammer fra
   det medfølgende Bisse's Ai Studio-identitetsmateriale.
-- `assets/nordkysten-demo.svg` er den tegnede kystscene Nordkysten. Browseren
-  rasteriserer motivet til et JPEG-billede, der kan redigeres i studiet.
+- `assets/coast.jpg` er det oprindelige syntetiske demobillede Nordkysten.
+  Den tegnede kystscene findes også i `assets/nordkysten-demo.svg`.
 - Testgeneratoren `tests/make-native-fixtures.py` laver syntetiske
   testbilleder. Fotos brugt til særskilt visuel kvalitetssikring indgår ikke i
   dette kildetræ.

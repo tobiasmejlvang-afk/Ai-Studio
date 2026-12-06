@@ -11,4 +11,4 @@
 
 Bayer-DNG og HEVC-kodet HEIC blev dekodet via LibRaw og libheif. Begge originale filer og de afkodede kopier overlevede en genåbning. JPEG-eksport rettede EXIF-retning og udelod GPS. PNG beholdt helt og delvist gennemsigtige pixels. En lokal maske ændrede ingen pixels uden for sit område.
 
-Touch blev afprøvet med Edge-emulering i høj- og bredformat. Fysisk tablet og S Pen er ikke testet. Den offentlige kildepakke bruger Stål og Guld og indeholder en kodegenereret udgave af demomotivet.
+Touch blev afprøvet med Edge-emulering i høj- og bredformat. Fysisk tablet og S Pen er ikke testet. Den offentlige kildepakke indeholder Stål, Guld og Neon og bruger den oprindelige Nordkysten-JPEG som demobillede.
