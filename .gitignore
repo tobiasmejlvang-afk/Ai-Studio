@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+/node_modules/
+/native-packages/
+/local-model/runtime/
+/local-model/migan_pipeline_v2.onnx
+/quality/1.1/
+/quality/1.2/

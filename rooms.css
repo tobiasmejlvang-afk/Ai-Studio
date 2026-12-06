@@ -1,0 +1,130 @@
+.room-page {
+  margin: 0 auto;
+  padding: clamp(16px, 3vw, 40px);
+  max-width: 1280px;
+  color: var(--text, #eeeff0);
+}
+.room-page [hidden] { display: none; }
+.room-heading { display: flex; justify-content: space-between; gap: 16px; margin: 0 0 24px; }
+.room-heading h2 {
+  margin: 2px 0 5px;
+  font: normal clamp(32px, 5vw, 52px)/1.04 var(--serif, Georgia, serif);
+  letter-spacing: -.025em;
+}
+.room-heading p { max-width: 55ch; margin: 0; color: var(--muted, #aeb3ba); }
+.room-heading .room-kicker {
+  color: var(--accent, #e5a984);
+  font: 600 11px/1.5 var(--mono, monospace);
+  letter-spacing: .12em;
+}
+.room-section {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+  border: 1px solid var(--line, #30343a);
+  border-radius: var(--radius, 5px);
+  background: var(--surface, #17191d);
+  padding: clamp(14px, 2vw, 22px);
+  margin: 0 0 14px;
+}
+.room-section h3 { margin: 0; font: normal 22px/1.15 var(--serif, Georgia, serif); }
+.room-section fieldset { display: grid; align-content: start; gap: 7px; padding: 8px 0 0; border: 0; margin: 0; min-width: 0; }
+.room-section legend { color: var(--text, #eeeff0); font-weight: 650; }
+.room-section label:not(.room-check):not(.room-frame) {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--muted, #aeb3ba);
+}
+.room-section select, .room-section input:not([type="checkbox"]), .room-section textarea, .room-section button {
+  border: 1px solid var(--line, #30343a);
+  border-radius: var(--radius, 5px);
+  color: var(--text, #eeeff0);
+  background: var(--bg, #101216);
+  min-height: 36px;
+  min-width: 0;
+  box-sizing: border-box;
+  font: inherit;
+}
+.room-section select, .room-section textarea, .room-section input:not([type="checkbox"]) { padding: 6px 9px; width: 100%; }
+.room-section input[type="color"] { padding: 2px 5px; cursor: pointer; }
+.room-section textarea { resize: vertical; }
+.room-section button { justify-self: start; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.room-section button:hover:not(:disabled) { background: var(--raised, #202328); border-color: var(--muted, #aeb3ba); }
+.room-section :is(button,input,textarea,select):focus-visible {
+  outline: 2px solid var(--accent, #e5a984);
+  outline-offset: 3px;
+}
+.room-section :disabled { opacity: .53; cursor: default; }
+.room-section .room-primary, .room-section button[aria-pressed="true"] {
+  color: var(--accent, #e5a984);
+  border-color: var(--accent, #e5a984);
+  background: var(--accent-dark, #2b1d17);
+}
+.room-section input[type="checkbox"] { width: 1rem; height: 1rem; margin: 0; flex: 0 0 auto; accent-color: var(--accent, #e5a984); }
+.room-hint { color: var(--muted, #aeb3ba); max-width: 75ch; font-size: 13px; line-height: 1.5; margin: 0; }
+.room-error { color: var(--room-error, #ffb6a8); font-size: 14px; margin: 0; }
+.room-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.room-row { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; align-items: end; gap: 10px; min-width: 0; }
+.batch-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.batch-config > label { max-width: 450px; }
+.room-check { display: flex; gap: 8px; align-items: center; min-height: 30px; cursor: pointer; }
+.room-contact { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; }
+.room-frame {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+  padding: 7px;
+  border: 1px solid var(--line, #30343a);
+  border-radius: var(--radius, 5px);
+  background: var(--bg, #101216);
+}
+.room-frame:hover { border-color: var(--muted, #aeb3ba); }
+.room-frame img, .room-no-thumbnail { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: var(--raised, #202328); }
+.room-frame span { display: flex; align-items: start; gap: 6px; overflow-wrap: anywhere; font-size: 13px; }
+.room-frame :is(small,strong) { color: var(--muted, #aeb3ba); font: 12px/1.4 var(--mono, monospace); overflow-wrap: anywhere; }
+.room-frame.room-outlier { border-color: var(--accent, #e5a984); }
+.room-frame .room-success { color: var(--room-success, #a9ccbd); }
+.room-frame strong { color: var(--accent, #e5a984); }
+.room-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.room-progress p { margin: 0; font-size: 13px; color: var(--muted, #aeb3ba); }
+.room-progress progress { max-width: 100%; accent-color: var(--accent, #e5a984); }
+.design-format { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.design-workspace { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 12px; }
+.design-stage { justify-items: center; align-content: center; min-height: 440px; background: var(--bg, #101216); }
+.design-stage canvas {
+  display: block;
+  background: #efebdf;
+  width: min(100%, calc(50vh * var(--page-ratio)));
+  height: auto;
+  max-width: 100%;
+  margin: 5px auto;
+  box-shadow: 0 3px 20px #0007;
+  touch-action: none;
+}
+.design-pages { justify-content: center; }
+.design-layers { padding: 0; display: grid; gap: 5px; list-style: none; margin: 0; }
+.design-layers button { text-align: left; width: 100%; overflow-wrap: anywhere; }
+.design-layers button span { color: var(--muted, #aeb3ba); margin-right: 9px; font: 11px var(--mono, monospace); }
+.design-geometry { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+[data-design-status]:empty { display: none; }
+[data-theme="pearl"] .room-page { --room-error: #912b22; --room-success: #2b6555; }
+@media (max-width: 800px) {
+  .design-workspace { grid-template-columns: 1fr; gap: 0; }
+  .design-stage { min-height: 350px; }
+}
+@media (max-width: 560px) {
+  .room-contact { grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); }
+  .batch-options { grid-template-columns: 1fr; }
+  .design-format { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .design-format > :first-child { grid-column: 1 / -1; }
+}
+@media (pointer: coarse) {
+  .room-section :is(button,input,select) { min-height: 44px; }
+  .room-section input[type="checkbox"] { min-height: 1rem; }
+  .room-check { min-height: 44px; }
+}

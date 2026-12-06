@@ -1,0 +1,4 @@
+rawpy==0.28.0
+pillow-heif==1.9.0
+numpy==2.3.5
+Pillow==13.0.0
