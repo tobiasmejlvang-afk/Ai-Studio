@@ -1,371 +1,695 @@
 (() => {
-  const Intelligence = window.StudioIntelligence;
-  const escape = value => String(value ?? "").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
-  const percent = value => new Intl.NumberFormat("da-DK",{style:"percent",maximumFractionDigits:1}).format(value);
-  const numeric = (value, digits = 2) => new Intl.NumberFormat("da-DK",{maximumFractionDigits:digits}).format(value);
-  const metrics = {midtone:"Mellemtone",highlightClip:"Klippede højlys",shadowClip:"Dybe skygger",noise:"Estimeret støj",
-    chroma:"Farveintensitet",spread:"Tonespænd",visible:"Synlige pixels"};
-  const button = (operation,label,style="",value="") => `<button type="button" class="button ${style}" data-studio-action="${operation}" data-value="${escape(value)}">${escape(label)}</button>`;
-  const select = (section,key,label,value,options) => `<label class="field">${label}<select id="studio-${section}-${key}" data-studio-${section}="${key}">
-    ${options.map(([id,text])=>`<option value="${id}" ${String(id)===String(value)?"selected":""}>${text}</option>`).join("")}</select></label>`;
-  const check = (section,key,label,value) => `<label class="inline-field"><input type="checkbox" id="studio-${section}-${key}" data-studio-${section}="${key}" ${value?"checked":""}> ${label}</label>`;
+  'use strict';
 
-  function create(ctx) {
-    let preferences;
-    try { preferences = Intelligence.settings(JSON.parse(localStorage.getItem("bisse-studio-options") || "{}")); }
-    catch { preferences = Intelligence.settings(); }
-    let busy, preview, report, notice = "";
-    const ties = (snapshot) => snapshot && snapshot.item === ctx.asset() && snapshot.base === ctx.current() && snapshot.project === ctx.project();
-    const active = () => ties(preview) ? preview : null;
-    const layers = state => Array.isArray(state?.objects) ? state.objects.slice(0,6) : [];
-    const readMemory = () => Intelligence.memory(ctx.project().intelligence);
-    const writeMemory = value => { ctx.project().intelligence = value; ctx.save(); };
-    const isCancelled = error => error?.name === "AbortError";
-    function syncAppearance() {
-      const {dataset,style} = document.documentElement;
-      dataset.studioDensity = preferences.density;
-      dataset.studioAccent = preferences.accent;
-      dataset.studioInspector = preferences.inspector;
-      dataset.studioFilm = String(preferences.filmstrip);
-      dataset.studioMotion = preferences.reducedMotion ? "reduced" : "system";
-      style.setProperty("--studio-text-size",`${13*preferences.scale/100}px`);
-    }
+  const workerURL = new URL('studio-worker.js', document.currentScript.src);
+  const toolGlyphs = {
+    lasso: '<ellipse cx="11" cy="9" rx="8" ry="6"/><path d="M7 14c-2 1-2.7 3.1-1.3 4.1 1.7 1.1 3.2-1.2 1.4-2.4M7.6 17.1c2.4 4.4 8.9 5.3 12 1"/>',
+    shadow: '<circle cx="12" cy="12" r="6"/><path d="M12 6a6 6 0 0 0 0 12Z" fill="currentColor"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.8 4.8l1.4 1.4m11.6 11.6 1.4 1.4"/>',
+    reflection: '<path d="M3 15h18M7 12l4-8 3 8M7.5 18l3.5 3 2.5-3M18 2v5m-2.5-2.5h5"/>'
+  };
+  const icon = name => toolGlyphs[name] ? '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + toolGlyphs[name] + '</svg>' : '<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-' + name + '"/></svg>';
+  const button = (id, label, glyph = '') => '<button type="button" data-st="' + id + '">' +
+    (glyph ? icon(glyph) : '') + label + '</button>';
+  const modeButton = (id, label, glyph) => button(id, label, glyph).replace('<button ', '<button class="st-mode" ');
+  const modes = {lasso: 'Lasso', shadow: 'Fjern skygger', reflection: 'Fjern refleksioner'};
+  const makeCanvas = (width, height) => Object.assign(document.createElement('canvas'), {width, height});
+  const ctx = canvas => canvas.getContext('2d', {willReadFrequently: true});
+  const pixels = canvas => ctx(canvas).getImageData(0, 0, canvas.width, canvas.height);
 
-    function renderUI(focus = "") {
-      ctx.redraw();
-      if (focus) document.getElementById(focus)?.focus({preventScroll:true});
-    }
-    function cancel() {
-      busy?.controller.abort();
-      busy = preview = report = null;
-      notice = "";
-    }
-    function sync() {
-      if ((busy && !ties(busy)) || (preview && !ties(preview)) || (report && !ties(report))) cancel();
-    }
-    function focusStatus(message, bad=false) {
-      notice = message;
-      ctx.notify(message,bad);
-    }
-
-    async function measure(item, state, signal) {
-      const photo = await ctx.render(item,state,{maxSide:560,format:"image/png",signal});
-      return window.Optics.inspect(photo.blob,{signal});
-    }
-
-    function snapshot(kind) {
-      const item = ctx.asset();
-      if (!item) { ctx.notify("Importér et billede først."); return null; }
-      cancel();
-      return {kind,item,base:ctx.current(),project:ctx.project()};
-    }
-    function start(kind) {
-      const task = snapshot(kind);
-      if (!task) return null;
-      ctx.prepare();
-      busy = {...task,controller:new AbortController()};
-      const currentTask = busy;
-      renderUI();
-      return currentTask;
-    }
-    function completed(task) { return busy === task && ties(task); }
-
-    async function runAuto() {
-      const task = start("auto");
-      if (!task) return;
-      const {signal} = task.controller;
-      try {
-        const info = await measure(task.item,task.base,signal);
-        const profile = readMemory();
-        const match = profile.useInAuto ? Intelligence.suggest(profile,info,task.item.id) : null;
-        const plan = window.StudioAuto.plan(info,task.base,{style:match?.delta});
-        if (!completed(task)) return;
-        const candidate = window.GlassSkills.apply(task.base,plan.patch || {},100,ctx.sliders);
-        const changed = Object.keys(candidate.changed).length > 0;
-        const after = changed ? await measure(task.item,candidate.state,signal) : info;
-        const review = window.StudioAuto.review(info,after,plan);
-        if (!completed(task)) return;
-        const warnings = [...(plan.risks || []),...(review.risks || [])].some(risk=>risk.level === "warning");
-        busy = null;
-        if (changed && preferences.auto === "verified" && review.status === "improved" && !warnings) {
-          ctx.commit(task.item,candidate.state,"Auto · målt forbedring");
-          report = {...task,base:ctx.current(),plan,review,applied:true,match};
-          focusStatus("Den målte forbedring er anvendt.");
-        } else {
-          report = {...task,plan,review,match};
-          if (changed) preview = {...task,state:candidate.state,info,remember:false,beforeLabel:"Før Auto",afterLabel:"Med Auto"};
-        }
-        renderUI();
-      } catch (error) {
-        if (completed(task) && !isCancelled(error)) { focusStatus(error.message,true);busy=null;renderUI(); }
-      } finally {
-        if (busy === task) {busy=null;renderUI();}
-      }
-    }
-
-    function evidenceList(values, labels = false) {
-      const seen = new Set();
-      const rows = (values || []).filter(entry=>{
-        const text = entry.text || "";
-        if (!text || seen.has(text)) return false;
-        seen.add(text);
-        return true;
-      });
-      return rows.length ? `<ul class="studio-evidence">${rows.map(entry=>`<li>${labels && entry.label ? `<strong>${escape(entry.label)}</strong> ` : ""}${escape(entry.text)}</li>`).join("")}</ul>` : "";
-    }
-    function autoPanel() {
-      const result = ties(report) ? report : null;
-      const current = active();
-      const working = busy?.kind === "auto";
-      const labels = result?.review.measurements || {};
-      const rows = Object.entries(labels).filter(([key,value])=>metrics[key] && Number.isFinite(value.before) && Number.isFinite(value.after));
-      const remembered = result?.match?.matches || [];
-      return `<section class="inspector-section studio-section" id="studio-auto">
-        <h3 class="section-title">Auto og kontrolmåling</h3>
-        <p>Analyserer den aktuelle redigering, afprøver et forslag og måler billedet igen.</p>
-        <div class="control-actions wrap">${working ? button("cancel","Stop måling","subtle-button") : button("auto","Beregn Auto","primary")}</div>
-        ${working ? '<p role="status">Måler billedet før og efter …</p>' : ''}
-        ${result ? `<div class="studio-review" aria-live="polite">
-          <strong>${escape(result.review.summary || result.plan.summary)}</strong>
-          ${result.applied ? "<p>Tilføjet som ét trin i historikken.</p>" : ""}
-          ${remembered.length ? `<p>Stilhukommelse foreslog ${remembered.length} lignende valg.</p>` : ""}
-          ${rows.length ? `<dl class="skills-metrics">${rows.map(([key,value])=>`<div><dt>${metrics[key]}</dt><dd>${percent(value.before)} → ${percent(value.after)}</dd></div>`).join("")}</dl>` : ""}
-          ${evidenceList(result.plan.evidence,true)}
-          ${evidenceList([...(result.plan.risks || []),...(result.review.risks || [])])}
-          ${current?.kind === "auto" ? `<div class="control-actions wrap">
-            ${button("apply","Anvend Auto","primary")}
-            ${button("compare","Før/efter","subtle-button")}
-            ${button("cancel","Luk forslag","subtle-button")}</div>
-            ${readMemory().enabled ? check("option","remember","Lær af dette valg ved anvendelse",current.remember) : ""}` : ""}
-        </div>` : ""}
-      </section>`;
-    }
-
-    async function learnLast() {
-      if (!readMemory().enabled) { focusStatus("Slå intelligent hukommelse til først."); return; }
-      const item = ctx.asset();
-      const entry = item?.history?.[item?.cursor], previous = item?.history?.[item?.cursor-1];
-      if (!previous || !entry) { focusStatus("Vælg et billede med et gemt rettelsestrin."); return; }
-      const task = start("remember");
-      if (!task) return;
-      try {
-        const info = await measure(item,previous.state,task.controller.signal);
-        if (!completed(task)) return;
-        const profile = readMemory();
-        const example = Intelligence.learn(profile,{id:ctx.uuid(),source:item.id,title:entry.label,before:previous.state,after:entry.state,info});
-        if (example) { writeMemory(profile);focusStatus("Valget er gemt i hukommelsen."); }
-        else focusStatus("Der er ingen målbar tone- eller farvejustering i trinnet.");
-      } catch(error) {
-        if (completed(task) && !isCancelled(error)) focusStatus(error.message,true);
-      } finally {
-        if (busy === task) {busy=null;renderUI();}
-      }
-    }
-
-    async function showMemory() {
-      if (!readMemory().enabled) { focusStatus("Slå intelligent hukommelse til først.");return; }
-      const task = start("memory");
-      if (!task) return;
-      try {
-        const info = await measure(task.item,task.base,task.controller.signal);
-        if (!completed(task)) return;
-        const match = Intelligence.suggest(readMemory(),info,task.item.id);
-        if (!match) focusStatus("Der er endnu for få samstemmende valg fra lignende billeder.");
-        else {
-          const next = window.GlassSkills.apply(task.base,match.delta,100,ctx.sliders);
-          if (Object.keys(next.changed).length) preview = {...task,kind:"memory",state:next.state,match,beforeLabel:"Før stilforslag",afterLabel:"Med stilforslag"};
-          else focusStatus("Den aktuelle redigering ligger ved justeringens grænse.");
-        }
-      } catch(error) {
-        if (completed(task) && !isCancelled(error)) focusStatus(error.message,true);
-      } finally {
-        if (busy === task) {busy=null;renderUI();}
-      }
-    }
-
-    function memoryPanel() {
-      const profile = readMemory(), current = active(), waiting = busy?.kind === "memory" || busy?.kind === "remember";
-      const names = new Map(Object.entries(ctx.sliders).map(([key,value])=>[key,value[0]]));
-      const examples = profile.examples.map(example=>`<li class="studio-memory-row">
-        <label class="field">Valgets navn<input data-memory-title="${escape(example.id)}" maxlength="68" value="${escape(example.title)}"></label>
-        <small>Mellemtone ${percent(example.context.light)} · tonespænd ${percent(example.context.spread)} · ${Object.entries(example.delta).map(([key,value])=>`${escape(names.get(key) || key)} ${numeric(value)}`).join(" / ")}</small>
-        <label class="field">Indflydelse<select data-memory-weight="${escape(example.id)}">${[1,2,3].map((n)=>`<option ${n===example.weight?"selected":""} value="${n}">${["Lav","Normal","Høj"][n-1]}</option>`).join("")}</select></label>
-        ${button("erase-memory","Fjern valg","subtle-button",example.id)}
-      </li>`).join("");
-      return `<section class="inspector-section studio-section" id="studio-memory">
-        <h3 class="section-title">Intelligent hukommelse</h3>
-        <p>Studiet sammenligner lys, tonespænd og farve med dine gemte valg fra lignende billeder. Du vælger, hvad der læres.</p>
-        ${check("memory","enabled","Aktivér hukommelse for dette projekt",profile.enabled)}
-        ${profile.enabled ? `<div class="control-actions wrap">${waiting ? button("cancel","Stop","subtle-button") : button("learn","Lær af seneste gemte trin","subtle-button")+button("memory-preview","Se et stilforslag","subtle-button")}</div>` : ""}
-        ${waiting ? '<p role="status">Måler billedet …</p>' : ""}
-        ${current?.kind === "memory" ? `<div class="studio-review"><strong>Forslag fra ${current.match.matches.length} lignende billeder</strong>
-          <ul class="studio-evidence">${current.match.matches.map(match=>`<li>${escape(match.title)} <span class="subtle">${percent(match.similarity)} lighed</span></li>`).join("")}</ul>
-          <div class="control-actions wrap">${button("apply","Anvend stil","primary")}${button("compare","Før/efter","subtle-button")}${button("cancel","Luk forslag","subtle-button")}</div></div>` : ""}
-        ${notice ? `<p class="subtle" role="status">${escape(notice)}</p>` : ""}
-        <details><summary>${profile.examples.length} gemte valg og indstillinger</summary>
-          ${check("memory","useInAuto","Brug lignende valg i Auto",profile.useInAuto)}
-          ${select("memory","minimum","Minimum lignende valg",profile.minimum,[[2,"2"],[3,"3"],[4,"4"],[5,"5"],[6,"6"]])}
-          <ul class="studio-memory-list">${examples || "<li>Hukommelsen er tom.</li>"}</ul>
-        </details>
-      </section>`;
-    }
-
-    function stageObject(task, layer) {
-      const others = layers(task.base);
-      const existing = others.some(existing=>existing.id === layer.id);
-      const objects = existing ? others.map(item=>item.id === layer.id ? layer : item) : [...others,layer];
-      preview = {...task,kind:"object",layer,state:{...task.base,objects},beforeLabel:"Før objekt",afterLabel:"Med objekt"};
-    }
-    async function addObject(file) {
-      if (!file) return;
-      if (file.size > 18_000_000) { focusStatus("Vælg et objektbillede på højst 18 MB.",true);return; }
-      if (layers(ctx.current()).length >= 6) { focusStatus("Der er seks objektlag. Fjern et lag for at gøre plads.");return; }
-      if ((ctx.asset()?.objectSources?.length || 0) >= 48) {focusStatus("Historikken indeholder 48 objektkilder til dette foto.");return;}
-      const task = start("object");
-      if (!task) return;
-      try {
-        const photo = await window.Optics.render(file,window.Optics.defaults(),{maxSide:1200,format:"image/png",signal:task.controller.signal});
-        if (!completed(task)) return;
-        if (photo.blob.size > 6_000_000) throw Error("Objektet fylder mere end 6 MB efter klargøring.");
-        const id = ctx.uuid();
-        stageObject({...task,resource:{id,blob:photo.blob}},{id,name:file.name.replace(/\.[^.]+$/,"").slice(0,80),x:50,y:50,scale:30,opacity:100,rotate:0});
-      } catch(error) {
-        if (completed(task) && !isCancelled(error)) focusStatus(error.message,true);
-      } finally {
-        if (busy === task) {busy=null;renderUI();}
-      }
-    }
-
-    function editObject(id) {
-      const task = snapshot("object");
-      const layer = layers(task?.base).find(layer=>layer.id===id);
-      if (layer) {ctx.prepare();stageObject(task,{...layer});renderUI();}
-    }
-    function removeObject(id) {
-      const list = layers(ctx.current());
-      const layer = list.find(layer=>layer.id === id);
-      if (layer) {ctx.commit(ctx.asset(),{...ctx.current(),objects:list.filter(candidate=>candidate.id!==id)},`Fjern objekt · ${layer.name}`);renderUI();}
-    }
-    function moveObject(input) {
-      const current = active();
-      if (current?.kind !== "object") return;
-      const key = input.dataset.studioObject;
-      if (!["x","y","scale","opacity","rotate"].includes(key)) return;
-      const layer = {...current.layer,[key]:Number(input.value)};
-      stageObject(current,layer);
-      const output = document.getElementById(`studio-object-value-${key}`);
-      if (output) output.value = `${input.value}${key==="rotate"?"°":" %"}`;
-      ctx.schedule();
-    }
-    function objectsPanel() {
-      const current = active();
-      const staged = current?.kind === "object" ? current.layer : null;
-      const controls = [["x","Vandret",0,100],["y","Lodret",0,100],["scale","Bredde",3,120],["opacity","Opacitet",1,100],["rotate","Rotation",-180,180]];
-      return `<section class="inspector-section studio-section" id="studio-objects">
-        <h3 class="section-title">Tilføj et objekt</h3>
-        <p>Indsæt et billede som et flytbart lag. PNG med gennemsigtighed bevarer de frilagte kanter.</p>
-        <label class="field">Vælg objektbillede<input type="file" id="studio-object-file" data-studio-file="object" accept="image/png,image/jpeg,image/webp,.png,.jpeg,.jpg,.webp" ${busy?.kind==="object"?"disabled":""}></label>
-        ${busy?.kind==="object" ? '<p role="status">Klargør objektbilledet …</p>' : ""}
-        ${staged ? `<div class="studio-review"><strong>${escape(staged.name)}</strong>
-          ${controls.map(([key,title,min,max])=>`<label class="field studio-slider">${title}<output id="studio-object-value-${key}">${staged[key]}${key==="rotate"?"°":" %"}</output>
-            <input id="studio-object-${key}" data-studio-object="${key}" type="range" min="${min}" max="${max}" value="${staged[key]}"></label>`).join("")}
-          <div class="control-actions wrap">${button("apply","Gem objektlag","primary")}${button("compare","Før/efter","subtle-button")}${button("cancel","Annuller","subtle-button")}</div></div>` : ""}
-        ${layers(ctx.current()).map(layer=>`<div class="studio-layer"><strong>${escape(layer.name)}</strong><div class="control-actions wrap">
-          ${button("edit-object","Placér","subtle-button",layer.id)}${button("remove-object","Fjern lag","subtle-button",layer.id)}</div></div>`).join("")}
-      </section>`;
-    }
-
-    function apply() {
-      const current = active();
-      if (!current) return;
-      const labels = {object:"Objektlag",auto:"Auto · gennemset forslag",memory:"Stil fra hukommelse"};
-      if (current.remember && current.info) {
-        const profile = readMemory();
-        if (Intelligence.learn(profile,{id:ctx.uuid(),source:current.item.id,title:labels[current.kind],before:current.base,after:current.state,info:current.info}))
-          writeMemory(profile);
-      }
-      const previousSources = current.item.objectSources;
-      if (current.resource) current.item.objectSources = [...(previousSources || []),current.resource];
-      cancel();
-      if (ctx.commit(current.item,current.state,labels[current.kind])) focusStatus("Ændringen er gemt i historikken.");
-      else if (current.resource) current.item.objectSources = previousSources;
-      renderUI();
-    }
-
-    function preferencesPanel() {
-      const p=preferences;
-      return `<section class="studio-settings"><h3 class="section-title">Personligt arbejdsområde</h3>
-        <p class="subtle">Gemmes på denne enhed og bruges i alle dine projekter.</p>
-        ${select("pref","home","Arbejdsrum ved opstart",p.home,[["edit","Redigering"],["library","Bibliotek"],["ai","AI-studie"],["portrait","Portræt"],["design","Bøger og design"],["batch","Batch"]])}
-        ${select("pref","density","Afstand mellem værktøjer",p.density,[["normal","Normal"],["compact","Kompakt"],["touch","Store berøringsmål"]])}
-        ${select("pref","accent","Fremhævelsesfarve",p.accent,[["copper","Standard"],["amber","Rav"],["glacier","Isblå"]])}
-        ${select("pref","scale","Tekststørrelse i værktøjerne",p.scale,[[90,"90 %"],[100,"100 %"],[110,"110 %"],[125,"125 %"]])}
-        ${select("pref","inspector","Inspektør på brede skærme",p.inspector,[["right","Højre"],["left","Venstre"]])}
-        ${select("pref","quality","Forhåndsvisningens opløsning",p.quality,[[768,"Hurtig · 768 px"],[1250,"Normal · 1.250 px"],[1800,"Detaljeret · 1.800 px"]])}
-        ${select("pref","zoom","Startzoom i Lysbord",p.zoom,[[100,"100 %"],[125,"125 %"],[150,"150 %"]])}
-        ${select("pref","split","Startposition for før/efter",p.split,[[25,"25 %"],[35,"35 %"],[50,"50 %"],[65,"65 %"],[75,"75 %"]])}
-        ${check("pref","filmstrip","Vis filmstrimlen",p.filmstrip)}
-        ${check("pref","reducedMotion","Reducér bevægelse",p.reducedMotion)}
-        ${select("pref","auto","Når jeg trykker Auto",p.auto,[["preview","Vis altid kontrol og forslag"],["verified","Anvend målt forbedring uden advarsler"]])}
-        ${button("reset-settings","Nulstil arbejdsområdet","subtle-button")}
-      </section>`;
-    }
-
-    function change(input) {
-      if (input.dataset.studioObject) {moveObject(input);return true;}
-      if (input.dataset.studioFile === "object") { const file=input.files[0];input.value="";addObject(file);return true;}
-      if (input.dataset.studioOption === "remember") {
-        if (active()?.kind === "auto") active().remember = input.checked;
-        return true;
-      }
-      const value = input.type === "checkbox" ? input.checked : input.value;
-      if (input.dataset.studioPref) {
-        preferences = Intelligence.settings({...preferences,[input.dataset.studioPref]:value});
-        saveSettings();
-        ctx.preferences(preferences,input.dataset.studioPref);
-        renderUI(input.id);
-        return true;
-      }
-      if (input.dataset.studioMemory) {
-        const profile = readMemory();
-        writeMemory(Intelligence.memory({...profile,[input.dataset.studioMemory]:value}));
-        renderUI(input.id);
-        return true;
-      }
-      if (input.dataset.memoryTitle || input.dataset.memoryWeight) {
-        const profile = readMemory();
-        const sample = profile.examples.find(item=>item.id === (input.dataset.memoryTitle || input.dataset.memoryWeight));
-        if (sample) {
-          if (input.dataset.memoryTitle) sample.title = value;
-          else sample.weight = Number(value);
-          writeMemory(Intelligence.memory(profile));
-        }
-        return true;
-      }
-      return false;
-    }
-
-    function saveSettings() {
-      try { localStorage.setItem("bisse-studio-options",JSON.stringify(preferences)); }
-      catch { ctx.notify("Enhedens indstillinger kunne ikke gemmes.",true); }
-      syncAppearance();
-    }
-
-    function action(node) {
-      const operations = {
-        auto:runAuto, apply, compare:ctx.compare, learn:learnLast,
-        "memory-preview":showMemory,
-        "edit-object":()=>editObject(node.dataset.value), "remove-object":()=>removeObject(node.dataset.value),
-        cancel:()=>{cancel();renderUI();},
-        "erase-memory":()=>{const profile=readMemory();profile.examples=profile.examples.filter(item=>item.id!==node.dataset.value);writeMemory(profile);renderUI();},
-        "reset-settings":()=>{preferences=Intelligence.settings();saveSettings();ctx.preferences(preferences,"reset");renderUI();},
-      };
-      operations[node.dataset.studioAction]?.();
-    }
-
-    syncAppearance();
-    return {prefs:()=>preferences, active,cancel,sync,action,change,moveObject,
-      autoPanel,memoryPanel,objectsPanel,preferencesPanel,runAuto};
+  function alphaBytes(maskCanvas) {
+    const rgba = pixels(maskCanvas).data;
+    const bytes = new Uint8Array(rgba.length / 4);
+    for (let i = 0; i < bytes.length; i++) bytes[i] = rgba[i * 4 + 3];
+    return bytes;
   }
-  window.StudioTools = {create};
+
+  function alphaCanvas(mask, width, height) {
+    const result = makeCanvas(width, height);
+    const plane = new ImageData(width, height);
+    plane.data.fill(255);
+    for (let i = 0; i < mask.length; i++) plane.data[i * 4 + 3] = mask[i];
+    ctx(result).putImageData(plane, 0, 0);
+    return result;
+  }
+
+  function drawPath(context, points, width, height) {
+    context.beginPath();
+    points.forEach(([x, y], i) => {
+      if (i) context.lineTo(x * width, y * height);
+      else context.moveTo(x * width, y * height);
+    });
+    context.closePath();
+  }
+
+  function renderMask(steps, width, height) {
+    const canvas = makeCanvas(width, height);
+    const context = ctx(canvas);
+    context.fillStyle = '#fff';
+    let start = steps.length - 1;
+    while (start > 0 && steps[start].op !== 'replace') start--;
+    for (const step of steps.slice(Math.max(0, start))) {
+      if (step.op === 'replace') context.clearRect(0, 0, width, height);
+      context.globalCompositeOperation = step.op === 'subtract' ? 'destination-out' : 'source-over';
+      if (step.points) {
+        drawPath(context, step.points, width, height);
+        context.fill('evenodd');
+      } else if (step.bitmap) {
+        context.drawImage(step.bitmap, 0, 0, width, height);
+      }
+    }
+    context.globalCompositeOperation = 'source-over';
+    return canvas;
+  }
+
+  function maskedImage(source, mask, effect) {
+    const out = makeCanvas(source.width, source.height);
+    const context = ctx(out);
+    context.drawImage(source, 0, 0);
+    context.globalCompositeOperation = effect === 'keep' ? 'destination-in' : 'destination-out';
+    context.drawImage(mask, 0, 0);
+    context.globalCompositeOperation = 'source-over';
+    return out;
+  }
+
+  function tintMask(maskCanvas, alpha) {
+    const {width, height} = maskCanvas;
+    const plane = new ImageData(width, height);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x, m = alpha[i];
+        if (!m) continue;
+        const boundary = m >= 96 && (x === 0 || y === 0 || x === width - 1 || y === height - 1 ||
+          Math.min(alpha[i - 1], alpha[i + 1], alpha[i - width], alpha[i + width]) < 96);
+        plane.data[i * 4] = boundary ? 255 : 69;
+        plane.data[i * 4 + 1] = boundary ? 255 : 211;
+        plane.data[i * 4 + 2] = boundary ? 255 : 191;
+        plane.data[i * 4 + 3] = boundary ? 235 : Math.round(m * .26);
+      }
+    }
+    const tint = makeCanvas(width, height);
+    ctx(tint).putImageData(plane, 0, 0);
+    return tint;
+  }
+
+  // Read narrow strips, so trimming a high-resolution PNG needs no full-size RGBA copy.
+  function trimToContent(canvas) {
+    const {width, height} = canvas, context = ctx(canvas);
+    let left = width, top = height, right = -1, bottom = -1;
+    for (let y = 0; y < height; y += 48) {
+      const rows = Math.min(48, height - y);
+      const strip = context.getImageData(0, y, width, rows).data;
+      for (let r = 0; r < rows; r++) {
+        for (let x = 0; x < width; x++) {
+          if (!strip[4 * (r * width + x) + 3]) continue;
+          if (x < left) left = x;
+          if (x > right) right = x;
+          if (y + r < top) top = y + r;
+          bottom = y + r;
+        }
+      }
+    }
+    if (right < left) throw Error('Markeringen indeholder ingen synlige pixels.');
+    if (!left && !top && right + 1 === width && bottom + 1 === height) return canvas;
+    const out = makeCanvas(right - left + 1, bottom - top + 1);
+    ctx(out).drawImage(canvas, left, top, out.width, out.height, 0, 0, out.width, out.height);
+    return out;
+  }
+
+  function localProcessor(image) {
+    let plan, mask;
+    return {
+      close() {},
+      async run(type, job) {
+        if (type === 'select') return {...window.StudioSelection.select(image, job.mask), method: 'edges'};
+        if (type === 'analyze') {
+          mask = job.mask;
+          plan = window.StudioRetouch.analyze(image, {mode: job.mode, mask});
+        }
+        if (!plan?.detected) return {detected: false};
+        if (type === 'repairMask') return {mask: window.StudioRetouch.repairMask(plan)};
+        const target = type === 'apply' ? job.image : image;
+        const options = {strength: job.strength, mask: type === 'apply' ? job.mask : mask};
+        return {detected: true, pixels: window.StudioRetouch.apply(target, plan, options).data};
+      }
+    };
+  }
+
+  function backgroundProcessor() {
+    const worker = new Worker(workerURL);
+    const pending = new Map();
+    let next = 0, failure = null;
+    function stop(error) {
+      failure = error;
+      worker.terminate();
+      for (const entry of pending.values()) entry.reject(error);
+      pending.clear();
+    }
+    worker.onmessage = ({data}) => {
+      const entry = pending.get(data.id);
+      if (!entry) return;
+      pending.delete(data.id);
+      if (data.error) entry.reject(Error(data.error));
+      else entry.resolve(data.result);
+    };
+    worker.onerror = () => stop(Error('Billedbehandlingen kunne ikke starte. Luk værktøjskassen, og åbn den igen.'));
+    worker.onmessageerror = worker.onerror;
+    return {
+      close() { stop(Error('Værktøjskassen er lukket.')); },
+      run(type, data, buffers = []) {
+        if (failure) return Promise.reject(failure);
+        const id = ++next;
+        return new Promise((resolve, reject) => {
+          pending.set(id, {resolve, reject});
+          try { worker.postMessage({id, type, ...data}, buffers); }
+          catch (error) { pending.delete(id); reject(error); }
+        });
+      }
+    };
+  }
+
+  function mount(adapter) {
+    const previous = document.querySelector('#studio-tools-open');
+    if (previous) return previous.studioTools;
+    const anchor = adapter.anchor || document.querySelector('.view-actions');
+    if (!anchor) throw Error('Værktøjslinjen mangler.');
+    const launcher = document.createElement('button');
+    launcher.id = 'studio-tools-open';
+    launcher.type = 'button';
+    launcher.setAttribute('aria-haspopup', 'dialog');
+    launcher.setAttribute('aria-controls', 'studio-tools-dialog');
+    launcher.innerHTML = icon('select') + '<span>Værktøjskasse</span>';
+    anchor.prepend(launcher);
+
+    const dialog = document.createElement('dialog');
+    dialog.id = 'studio-tools-dialog';
+    dialog.setAttribute('aria-labelledby', 'st-heading');
+    dialog.innerHTML = `
+      <header class="st-bar">
+        <div class="st-title">${icon('select')}<h2 id="st-heading">Værktøjskasse</h2></div>
+        <button type="button" data-st="close" aria-label="Luk værktøjskassen" title="Luk (Esc)">${icon('close')}</button>
+      </header>
+      <nav class="st-modes" aria-label="Fotoværktøjer">
+        ${modeButton('lasso','Lasso','lasso')}${modeButton('shadow','Fjern skygger','shadow')}${modeButton('reflection','Fjern refleksioner','reflection')}
+      </nav>
+      <div class="st-empty" id="st-empty" hidden>Importér eller vælg et billede for at bruge fotoværktøjerne.</div>
+      <div class="st-grid" id="st-work" hidden>
+        <div class="st-sheet">
+          <div class="st-canvas-wrap" id="st-stage"><canvas id="st-image" role="img" aria-label="Forhåndsvisning. Tegn en lasso med finger, pen eller mus."></canvas></div>
+          <div class="st-caption"><output id="st-size"></output>${button('compare','Vis før','compare')}</div>
+        </div>
+        <aside class="st-side">
+          <section id="st-select-panel" aria-label="Markér motiv">
+            <h3>Markér motiv</h3><p>Tegn om motivet, eller lad Auto finde det. Med en løs lasso hjælper du Auto med at vælge det rigtige.</p>
+            ${button('auto','Auto-markér motiv','ai')}
+            <div class="st-segments" role="group" aria-label="Lassotilstand">
+              ${button('replace','Ny lasso')}${button('add','Tilføj')}${button('subtract','Træk fra')}
+            </div>
+            <div class="st-actions">${button('back','Fortryd streg','undo')}${button('clear','Ryd')}</div>
+          </section>
+          <section id="st-cut-panel" aria-label="Brug markeringen">
+            <h3>Brug markeringen</h3>
+            <div class="st-actions">${button('keep','Isolér motiv','mask')}${button('remove','Fjern det markerede','eraser')}${button('export','Klip ud som PNG','export')}</div>
+            <details id="st-layer-tools" hidden>
+              <summary>Placér på et andet billede</summary>
+              <p id="st-layer-empty" hidden>Importér også det billede, motivet skal placeres på.</p>
+              <div id="st-layer-fields">
+                <label for="st-layer-target">Vælg baggrundsbillede</label>
+                <select id="st-layer-target"></select>
+                ${button('layer','Placér som objektlag','plus')}
+              </div>
+            </details>
+          </section>
+          <section id="st-repair-panel" hidden>
+            <h3 id="st-effect-title"></h3><p id="st-about"></p>
+            <p id="st-area"></p>${button('analyze','Kør Auto igen','ai')}
+            <div class="st-level"><label for="st-strength">Styrke <output id="st-level">100 %</output></label>
+              <input id="st-strength" type="range" min="0" max="100" value="100" step="1">
+            </div>
+            <section id="st-model-option" hidden><p id="st-model-help"></p>
+              ${button('model','Udfyld med lokal model','ai')}</section>
+          </section>
+        </aside>
+      </div>
+      <footer class="st-foot"><p role="status" aria-live="polite" id="st-status"></p>${button('apply','Gem som nyt billede','check')}</footer>
+      <details id="st-quick" hidden><summary>Flere værktøjer i studiet</summary><div class="st-actions"></div></details>`;
+    document.body.append(dialog);
+    const q = id => dialog.querySelector('#st-' + id);
+    const b = id => dialog.querySelector('[data-st="' + id + '"]');
+    const image = q('image'), view = ctx(image);
+    let session = null;
+    const current = s => session === s && dialog.open;
+    function status(message, error = false) {
+      q('status').textContent = message;
+      q('status').dataset.error = String(error);
+    }
+    function update(s) {
+      if (!current(s)) return;
+      const ready = Boolean(s.src);
+      const locked = s.busy || Boolean(s.stroke);
+      q('work').hidden = !ready;
+      const lasso = s.mode === 'lasso';
+      for (const key of Object.keys(modes)) {
+        b(key).disabled = !ready || locked;
+        b(key).setAttribute('aria-pressed', String(key === s.mode));
+      }
+      for (const key of ['replace','add','subtract']) {
+        b(key).setAttribute('aria-pressed', String(s.op === key));
+        b(key).disabled = locked || (key === 'subtract' && !s.hasMask);
+      }
+      for (const key of ['keep','remove']) {
+        b(key).setAttribute('aria-pressed', String(s.effect === key));
+        b(key).disabled = locked || !s.hasMask;
+      }
+      b('back').disabled = locked || !s.steps.length;
+      b('clear').disabled = b('export').disabled = locked || !s.hasMask;
+      q('layer-tools').hidden = !s.hasMask || !adapter.placeLayer;
+      b('layer').disabled = locked || !s.hasMask || !q('layer-target').value;
+      q('layer-target').disabled = locked;
+      b('auto').disabled = b('analyze').disabled = locked || !s.processor;
+      q('strength').disabled = locked || !s.detected;
+      q('model-option').hidden = s.mode !== 'reflection' || !(s.hasMask || (s.detected && s.strength > 0)) || !adapter.openModel;
+      q('model-help').textContent = s.hasMask
+        ? 'MI-GAN på værtscomputeren kan udfylde din lassomarkering. Du kan se og rette masken før kørsel.'
+        : 'MI-GAN på værtscomputeren kan udfylde de reflekser, som Auto har fundet. Du kan se og rette masken før kørsel.';
+      b('model').disabled = locked;
+      const result = lasso ? Boolean(s.effect) && s.hasMask : s.detected && s.strength > 0;
+      b('apply').hidden = !ready;
+      b('apply').disabled = locked || !result;
+      b('compare').disabled = !ready || Boolean(s.stroke);
+      b('compare').setAttribute('aria-pressed', String(s.compare));
+      b('compare').innerHTML = icon('compare') + (s.compare ? 'Vis efter' : 'Vis før');
+      b('close').disabled = s.saving;
+      dialog.setAttribute('aria-busy', String(s.busy));
+      q('cut-panel').hidden = q('select-panel').hidden = !lasso;
+      q('repair-panel').hidden = lasso;
+      image.classList.toggle('st-draw', lasso && !s.busy);
+      q('area').textContent = s.hasMask ? 'Område · Kun din lassomarkering' : 'Område · Hele billedet';
+      q('effect-title').textContent = s.mode === 'shadow' ? 'Skygger' : 'Refleksioner';
+      q('about').textContent = s.mode === 'shadow'
+        ? 'Auto leder efter mørkere områder med lignende farver i omgivelserne. Brug Lasso for at afgrænse rettelsen.'
+        : 'Auto dæmper lokale genskin og lyse reflekser. Brug Lasso for at afgrænse rettelsen.';
+      q('level').textContent = q('strength').value + ' %';
+      for (const el of q('quick').querySelectorAll('button')) el.disabled = s.saving;
+    }
+
+    function layout(s) {
+      if (!current(s) || !s.preview) return;
+      const scale = Math.min(q('stage').clientWidth / s.preview.width, q('stage').clientHeight / s.preview.height);
+      image.style.width = Math.max(1, Math.floor(s.preview.width * scale)) + 'px';
+      image.style.height = Math.max(1, Math.floor(s.preview.height * scale)) + 'px';
+    }
+    function paint(s) {
+      if (!current(s) || !s.preview) return;
+      view.clearRect(0, 0, image.width, image.height);
+      const lasso = s.mode === 'lasso';
+      const output = s.compare ? s.preview : (lasso ? s.cut : s.repaired) || s.preview;
+      view.drawImage(output, 0, 0);
+      if (!s.compare && lasso && !s.effect && s.tint) view.drawImage(s.tint, 0, 0);
+      if (s.stroke) {
+        drawPath(view, s.stroke.points, image.width, image.height);
+        const d = Math.max(1, image.width / (image.clientWidth || image.width));
+        view.lineWidth = 3 * d;
+        view.strokeStyle = '#161616';
+        view.stroke();
+        view.lineWidth = 1.6 * d;
+        view.setLineDash([6*d, 4*d]);
+        view.strokeStyle = '#fff';
+        view.stroke();
+        view.setLineDash([]);
+      }
+    }
+    function rebuild(s) {
+      s.maskCanvas = renderMask(s.steps, image.width, image.height);
+      s.mask = alphaBytes(s.maskCanvas);
+      s.hasMask = s.mask.some(a => a > 0);
+      if (!s.hasMask && s.op === 'subtract') s.op = 'replace';
+      s.tint = s.hasMask ? tintMask(s.maskCanvas, s.mask) : null;
+      s.effect = s.cut = s.repaired = null;
+      s.detected = s.compare = false;
+      update(s);
+      paint(s);
+    }
+
+    async function task(s, message, fn) {
+      if (!current(s) || s.busy) return;
+      s.busy = true;
+      status(message);
+      update(s);
+      try { await fn(); }
+      catch (error) { if (current(s)) status(error.message || 'Handlingen mislykkedes.', true); }
+      finally { if (current(s)) { s.saving = s.busy = false; update(s); } }
+    }
+
+    function reset() {
+      if (!session) return;
+      clearTimeout(session.previewTimer);
+      session.processor?.close();
+      session = null;
+      view.clearRect(0, 0, image.width, image.height);
+      image.width = image.height = 1;
+    }
+    function close() {
+      if (session?.saving) return;
+      reset();
+      if (dialog.open) dialog.close();
+      if (dialog.contains(document.activeElement)) launcher.focus({preventScroll:true});
+    }
+
+    async function open(initialMode = 'lasso') {
+      if (dialog.open) return;
+      const s = session = {
+        mode: Object.hasOwn(modes, initialMode) ? initialMode : 'lasso', op: 'replace', steps: [],
+        strength: 1, compare: false, busy: false, saving: false, detected: false, previewSerial: 0
+      };
+      q('empty').hidden = true;
+      q('strength').value = '100';
+      q('quick').open = false;
+      q('layer-tools').open = false;
+      const targets = adapter.layerTargets?.() || [];
+      const target = q('layer-target');
+      target.replaceChildren();
+      if (targets.length > 1) target.add(new Option('Vælg billede …', ''));
+      for (const item of targets) target.add(new Option(item.name, item.id));
+      q('layer-empty').hidden = targets.length > 0;
+      q('layer-fields').hidden = targets.length === 0;
+      dialog.showModal();
+      await task(s, 'Åbner billedet …', async () => {
+        const source = await adapter.snapshot();
+        if (!current(s)) return;
+        if (!source || !source.width || !source.height) {
+          q('empty').hidden = false;
+          q('quick').open = true;
+          status('');
+          return;
+        }
+        const ratio = Math.min(1, 720 / Math.max(source.width, source.height));
+        const w = Math.max(1, Math.round(source.width * ratio)), h = Math.max(1, Math.round(source.height * ratio));
+        s.src = source;
+        s.preview = makeCanvas(w, h);
+        ctx(s.preview).drawImage(source, 0, 0, w, h);
+        image.width = w;
+        image.height = h;
+        q('size').textContent = source.width + ' × ' + source.height + ' px';
+        rebuild(s);
+        layout(s);
+        try {
+          s.processor = backgroundProcessor();
+          const preview = pixels(s.preview);
+          await s.processor.run('init', {image: preview}, [preview.data.buffer]);
+        } catch (error) {
+          if (!current(s)) return;
+          s.processor?.close();
+          s.processor = window.StudioSelection && window.StudioRetouch ? localProcessor(pixels(s.preview)) : null;
+          if (!s.processor) throw error;
+        }
+        if (current(s)) status('Tegn en lasso, eller vælg Auto-markér motiv.');
+      });
+      if (current(s) && s.src && s.processor && s.mode !== 'lasso') await analyze(s);
+    }
+
+    function setRepair(s, result) {
+      s.detected = result.detected;
+      s.repaired = null;
+      if (result.detected) {
+        s.repaired = makeCanvas(image.width, image.height);
+        ctx(s.repaired).putImageData(new ImageData(result.pixels, image.width, image.height), 0, 0);
+      }
+      paint(s);
+      update(s);
+    }
+    async function analyze(s) {
+      s.detected = false;
+      s.repaired = null;
+      s.compare = false;
+      paint(s);
+      await task(s, 'Analyserer lys og farver …', async () => {
+        const result = await s.processor.run('analyze', {mode: s.mode, mask: s.hasMask ? s.mask : null, strength: s.strength});
+        if (!current(s)) return;
+        setRepair(s, result);
+        const noun = s.mode === 'shadow' ? 'skygger' : 'reflekser';
+        status(result.detected ? 'Forslaget er klar. Brug Vis før til at sammenligne.'
+          : 'Ingen tydelige ' + noun + ' fundet. Prøv at tegne en lasso om området.');
+      });
+    }
+    async function auto(s) {
+      await task(s, 'Finder motivet på denne enhed …', async () => {
+        const result = await s.processor.run('select', {mask: s.hasMask ? s.mask : null});
+        if (!current(s)) return;
+        if (!result.found) {
+          status(s.hasMask ? 'Ingen sikker kant fundet. Din markering er bevaret.' : 'Intet tydeligt motiv fundet. Tegn en løs lasso, og prøv Auto igen.');
+          return;
+        }
+        s.steps.push({op: 'replace', bitmap: alphaCanvas(result.mask, image.width, image.height)});
+        rebuild(s);
+        status(result.method === 'model' ? 'Motiv markeret med lokal AI. Ret kanten med Tilføj eller Træk fra.'
+          : 'Motivets kanter er fundet lokalt. Ret markeringen med Tilføj eller Træk fra.');
+      });
+    }
+
+    function changeMode(s, mode) {
+      if (s.busy || !s.src || s.stroke || s.mode === mode) return;
+      clearTimeout(s.previewTimer);
+      s.previewSerial++;
+      s.mode = mode;
+      s.compare = s.detected = false;
+      s.cut = s.effect = s.repaired = null;
+      update(s);
+      paint(s);
+      if (mode === 'lasso') status(s.hasMask ? 'Markeringen er klar.' : 'Tegn en lasso, eller vælg Auto-markér motiv.');
+      else if (s.processor) analyze(s);
+      else status('Den lokale billedanalyse er utilgængelig.', true);
+    }
+    function changeStrength(s) {
+      s.strength = Number(q('strength').value) / 100;
+      const serial = ++s.previewSerial;
+      s.compare = false;
+      clearTimeout(s.previewTimer);
+      update(s);
+      s.previewTimer = setTimeout(async () => {
+        try {
+          const result = await s.processor.run('preview', {strength: s.strength});
+          if (current(s) && s.previewSerial === serial) setRepair(s, result);
+        } catch (error) { if (current(s) && s.previewSerial === serial) status(error.message, true); }
+      }, 50);
+    }
+
+    async function apply(s) {
+      if (b('apply').disabled || s.busy) return;
+      s.saving = true;
+      await task(s, 'Behandler billedet i fuld opløsning …', async () => {
+        let result, label;
+        if (s.mode === 'lasso') {
+          result = maskedImage(s.src, renderMask(s.steps, s.src.width, s.src.height), s.effect);
+          label = s.effect === 'keep' ? 'Isolér motiv' : 'Fjern det markerede';
+        } else {
+          const original = pixels(s.src);
+          const mask = s.hasMask ? alphaBytes(renderMask(s.steps, original.width, original.height)) : null;
+          const transfers = [original.data.buffer];
+          if (mask) transfers.push(mask.buffer);
+          const repaired = await s.processor.run('apply', {image: original, mask, strength: s.strength}, transfers);
+          if (!current(s)) return;
+          result = makeCanvas(s.src.width, s.src.height);
+          ctx(result).putImageData(new ImageData(repaired.pixels, result.width, result.height), 0, 0);
+          label = modes[s.mode];
+        }
+        const saved = await adapter.commit(result, label);
+        if (saved === false) throw Error('Billedet har ændret sig. Luk værktøjskassen, og åbn billedet igen.');
+        s.saving = false;
+        close();
+      });
+    }
+
+    async function cutoutPNG(s, maxSide = 0) {
+      const mask = renderMask(s.steps, s.src.width, s.src.height);
+      let cut = trimToContent(maskedImage(s.src, mask, 'keep'));
+      const longest = Math.max(cut.width, cut.height);
+      if (maxSide && longest > maxSide) {
+        const scale = maxSide / longest;
+        const smaller = makeCanvas(Math.max(1, Math.round(cut.width*scale)), Math.max(1, Math.round(cut.height*scale)));
+        const graphics = ctx(smaller);
+        graphics.imageSmoothingQuality = 'high';
+        graphics.drawImage(cut, 0, 0, smaller.width, smaller.height);
+        cut = smaller;
+      }
+      return new Promise((resolve, reject) => cut.toBlob(
+        data => data ? resolve(data) : reject(Error('PNG-udklippet kunne ikke oprettes.')), 'image/png'));
+    }
+
+    async function placeOnPhoto(s) {
+      const targetId = q('layer-target').value;
+      if (!s.hasMask || !targetId) return;
+      await task(s, 'Klargør motivet som objektlag …', async () => {
+        s.saving = true;
+        update(s);
+        const blob = await cutoutPNG(s, 1200);
+        if (!current(s)) return;
+        const name = document.getElementById('asset-title')?.textContent || 'Motiv';
+        await adapter.placeLayer(new File([blob], name + ' · udklip.png', {type:'image/png'}), targetId);
+        s.saving = false;
+        close();
+        document.getElementById('studio-object-x')?.focus({preventScroll:true});
+      });
+    }
+
+    async function exportCutout(s) {
+      await task(s, 'Opretter et gennemsigtigt PNG-udklip …', async () => {
+        const blob = await cutoutPNG(s);
+        if (!current(s)) return;
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const name = (document.querySelector('#asset-title')?.textContent || 'Bisse').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/\.[a-z\d]{1,6}$/i, '');
+        link.href = url;
+        link.download = (name.trim() || 'Bisse') + '-udklip.png';
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        status('PNG-udklippet er klar til download.');
+      });
+    }
+
+    function samplePoint(event) {
+      const rect = image.getBoundingClientRect();
+      const unit = a => Math.max(0, Math.min(1, a));
+      return [unit((event.clientX - rect.left) / rect.width), unit((event.clientY - rect.top) / rect.height)];
+    }
+    function appendPoints(s, event) {
+      const samples = event.getCoalescedEvents?.() || [];
+      for (const item of (samples.length ? [...samples, event] : [event])) {
+        const point = samplePoint(item), previous = s.stroke.points.at(-1);
+        if (previous && Math.abs(point[0] - previous[0]) * image.width < .35 &&
+          Math.abs(point[1] - previous[1]) * image.height < .35) continue;
+        s.stroke.points.push(point);
+      }
+    }
+    // A drawn lasso must not start a native fling, which would consume the next tool tap.
+    image.addEventListener('touchstart', event => {
+      if (session?.mode === 'lasso') event.preventDefault();
+    }, {passive: false});
+    image.addEventListener('pointerdown', event => {
+      const s = session;
+      if (!s?.src || s.busy || s.mode !== 'lasso' || !event.isPrimary || event.button !== 0) return;
+      if (s.stroke) {
+        // Prefer an S Pen over a palm that touched the glass just before it.
+        if (event.pointerType !== 'pen' || s.stroke.pointerType !== 'touch') return;
+        const touchId = s.stroke.id;
+        s.stroke = null;
+        if (image.hasPointerCapture(touchId)) image.releasePointerCapture(touchId);
+      }
+      event.preventDefault();
+      s.stroke = {id: event.pointerId, pointerType: event.pointerType, points: [samplePoint(event)], op: s.op};
+      s.compare = false;
+      s.effect = s.cut = null;
+      image.setPointerCapture(event.pointerId);
+      update(s);
+      paint(s);
+    });
+    image.addEventListener('pointermove', event => {
+      const s = session;
+      if (!s?.stroke || s.stroke.id !== event.pointerId) return;
+      appendPoints(s, event);
+      paint(s);
+    });
+    function finish(event) {
+      const s = session;
+      if (!s?.stroke || s.stroke.id !== event.pointerId) return;
+      const step = s.stroke;
+      if (event.type === 'pointerup') appendPoints(s, event);
+      s.stroke = null;
+      if (image.hasPointerCapture(event.pointerId)) image.releasePointerCapture(event.pointerId);
+      if (event.type !== 'pointerup' || step.points.length < 3) {
+        status(event.type === 'pointerup' ? 'Tegn en lukket flade om dit motiv.' : 'Stregen blev afbrudt.');
+        update(s);
+        return paint(s);
+      }
+      s.steps.push({op: step.op, points: step.points});
+      rebuild(s);
+      status(s.hasMask ? 'Markering klar. Brug Auto til at finjustere kanten, eller vælg en handling.'
+        : 'Markeringen er tom.');
+    }
+    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) image.addEventListener(name, finish);
+    for (const mode of Object.keys(modes)) b(mode).addEventListener('click', () => changeMode(session, mode));
+    for (const op of ['replace','add','subtract']) b(op).addEventListener('click', () => {
+      session.op = op;
+      session.compare = false;
+      session.cut = session.effect = null;
+      update(session);
+      paint(session);
+      status(({replace:'Tegn en ny lasso.', add:'Tegn om et område, der skal føjes til markeringen.', subtract:'Tegn om det område, du vil trække fra.'})[op]);
+    });
+    for (const effect of ['keep','remove']) b(effect).addEventListener('click', () => {
+      const s = session;
+      s.effect = s.effect === effect ? null : effect;
+      s.cut = s.effect ? maskedImage(s.preview, s.maskCanvas, s.effect) : null;
+      s.compare = false;
+      paint(s);
+      update(s);
+      status(s.effect ? 'Skaktern viser gennemsigtighed. Gem for at føje resultatet til projektet.' : 'Markering klar.');
+    });
+    b('back').addEventListener('click', () => {
+      session.steps.pop();
+      rebuild(session);
+      status('Seneste markering fortrudt.');
+    });
+    b('clear').addEventListener('click', () => {
+      session.steps.push({op: 'replace'});
+      rebuild(session);
+      status('Markeringen er ryddet.');
+    });
+    b('model').addEventListener('click', () => {
+      const s = session;
+      task(s, 'Klargør masken til den lokale model …', async () => {
+        let mask = s.maskCanvas;
+        if (!s.hasMask) {
+          const result = await s.processor.run('repairMask', {});
+          if (!current(s)) return;
+          if (!result.mask?.some(alpha => alpha > 0)) throw Error('Tegn en lasso om området til modellen.');
+          mask = alphaCanvas(result.mask, image.width, image.height);
+        }
+        close();
+        try { await adapter.openModel(mask); }
+        catch (error) {
+          const message = error.message || 'Modelværktøjet kunne ikke åbnes.';
+          if (adapter.notify) adapter.notify(message, true);
+          else window.alert(message);
+        }
+      });
+    });
+    b('auto').addEventListener('click', () => auto(session));
+    b('analyze').addEventListener('click', () => analyze(session));
+    q('layer-target').addEventListener('change', () => { if (session) update(session); });
+    b('layer').addEventListener('click', () => placeOnPhoto(session));
+    b('export').addEventListener('click', () => exportCutout(session));
+    b('apply').addEventListener('click', () => apply(session));
+    q('strength').addEventListener('input', () => changeStrength(session));
+    b('compare').addEventListener('click', () => {
+      session.compare = !session.compare;
+      update(session);
+      paint(session);
+    });
+    b('close').addEventListener('click', close);
+    dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
+    dialog.addEventListener('close', () => { if (!dialog.open) reset(); });
+    dialog.addEventListener('keydown', event => {
+      if (!dialog.open || !session) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && session.mode === 'lasso') {
+        event.preventDefault();
+        if (!b('back').disabled) b('back').click();
+      }
+      event.stopPropagation();
+    });
+    new ResizeObserver(() => { if (session) layout(session); }).observe(q('stage'));
+    launcher.addEventListener('click', () => open());
+    for (const shortcut of adapter.shortcuts || []) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.textContent = shortcut.label;
+      if (shortcut.title) el.title = shortcut.title;
+      el.addEventListener('click', () => { close(); shortcut.run(); });
+      q('quick').querySelector('.st-actions').append(el);
+      q('quick').hidden = false;
+    }
+    return launcher.studioTools = Object.freeze({open, close});
+  }
+  window.StudioTools = Object.freeze({mount});
 })();

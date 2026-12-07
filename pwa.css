@@ -1,0 +1,15 @@
+#bisse-pwa { position:fixed; right:max(12px,env(safe-area-inset-right)); bottom:max(38px,calc(env(safe-area-inset-bottom) + 32px)); z-index:90; color:#f1eee9; background:#202225; border:1px solid #625643; border-radius:12px; box-shadow:0 6px 24px #0007; font:inherit; max-width:min(360px,calc(100vw - 24px)); }
+#bisse-pwa summary { padding:9px 13px; cursor:pointer; font-weight:600; color:#e7b96b; }
+#bisse-pwa .pwa-panel {padding:0 12px 12px; display:grid; gap:8px;}
+#bisse-pwa p {margin:0; font-size:12px; line-height:1.45;}
+#bisse-pwa button { min-height:44px; border:1px solid #63543b; border-radius:8px; color:#f2e8d5; background:#34302a; padding:6px 12px; font:inherit; }
+#bisse-pwa button:disabled {opacity:.55;}
+#bisse-pwa [hidden] {display:none!important;}
+#brush-surface,#local-generation-mask,#viewer {touch-action:none;}
+#brush-surface,#local-generation-mask {user-select:none;-webkit-user-select:none;}
+@media (any-pointer:coarse) {
+  #bisse-pwa summary {min-height:44px;display:flex;align-items:center;}
+  .top-actions button,.viewer-toolbar button,.control-actions button,.tab-row button {min-height:44px;min-width:44px;}
+  input[type=range] {min-height:32px;}
+}
+@media (display-mode:standalone) { body {overscroll-behavior-y:none;} }

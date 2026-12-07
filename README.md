@@ -1,18 +1,17 @@
-# Bisse’s Ai Studio 1.6
+# Bisse’s Ai Studio 1.7
 
-Et dansk billedstudio med lokale billedværktøjer, intelligent Auto, frivillig stilhukommelse, portrætter, objektlag, fotobøger, scrapbøger og batch.
+Dansk billedstudio med lokal redigering, billedanalyse, portrætværktøjer, objektlag, fotobøger, scrapbøger og batch. Version 1.7 tilføjer værktøjskasse med lasso, lokal motivmaske og flere retouchværktøjer.
 
-## Brug eller installér webappen
+## Installér eller opdatér
 
-Åbn [Bisse’s Ai Studio på GitHub Pages](https://tobiasmejlvang-afk.github.io/Ai-Studio/). Vælg **Indstillinger → Installér appen** eller browserens installationsmenu. På iPhone og iPad vælger du **Del → Føj til hjemmeskærm**.
+- **Installér webappen.** Åbn appen og vælg **App · PWA → Installér app** eller browserens installationsmenu. Vent på **Offline-cache klar**, før du prøver uden netforbindelse. [Åbn webappen](https://tobiasmejlvang-afk.github.io/Ai-Studio/)
+- **Opdatér en installeret webapp.** Gem arbejdet, og luk alle appvinduer og browserfaner med studiet. Åbn appen igen med internet på samme adresse. Under **App · PWA** kan du kontrollere version og offline-cache. Dine projekter og indstillinger følger browserprofilen og den eksisterende adresse.
+- **Windows-udgaven.** Hent Windows-pakken fra releasen for lokal RAW, HEIF og MI-GAN. Den bruger Node.js, Python 3.12 x64 og Microsofts Visual C++-runtime. Brug vejledningen til at opdatere en eksisterende installation og beholde browseradresse og browserprofil. [GitHub-release](https://github.com/tobiasmejlvang-afk/Ai-Studio/releases/tag/v1.7)
 
-Webværktøjerne klargøres til offlinebrug efter første besøg. Billeder og projekter lagres i den aktuelle browser. Hent en `.bisse`-projektfil for at flytte arbejdet til en anden enhed.
+Gem en flytbar `.bisse`-kopi af dit projekt før en større opdatering. Webpakken til egen HTTPS-vært ligger også på releasen. [Installation og tilbagerulning](INSTALLATION.md)
 
-## Vælg de lokale værktøjer
+## Kilde og test
 
-- **AI-studie → Auto** måler billedet før og efter et forslag. I Indstillinger kan du vælge direkte anvendelse af målte forbedringer, når kontrollen ikke finder advarsler.
-- **Intelligent hukommelse** sammenligner dine gemte stilvalg fra lignende billeder. Du vælger, hvilke trin der skal huskes, og kan ændre eller fjerne hvert valg.
-- **Portræt** giver lokale justeringer på markerede områder og frilægning med motiv- og baggrundsmærker. Åbn **Tilføj et objekt** for at placere et billede som et redigerbart lag.
-- **Bøger** opretter fotobøger og scrapbøger med sideformater, billedplacering og tekst. Afstem farverum og leveringsformat med dit trykkeri.
-
-Den lokale Windows-pakke giver RAW, HEIF og MI-GAN til objektfjernelse og generativ redigering. Se [Windows-pakkerne](https://github.com/tobiasmejlvang-afk/Ai-Studio/releases).
+- [Teststatus fra 1.7-pakken](TESTSTATUS.md)
+- [Billedkredit og licenser](TREDJEPART.md)
+- [Model og runtime](notices/OPRINDELSE.md)

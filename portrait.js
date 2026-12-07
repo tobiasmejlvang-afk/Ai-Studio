@@ -15,7 +15,9 @@
     const marks = Array.isArray(value.marks) ? value.marks.slice(0, 250).flatMap(mark => {
       if (!mark || !Object.hasOwn(tools, mark.kind) || !Array.isArray(mark.points)) return [];
       const points = mark.points.slice(0, 1800).filter(point => Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1]))
-        .map(([x,y]) => [limit(x,0,1), limit(y,0,1)]);
+        .map(([x,y,pressure]) => Number.isFinite(pressure)
+          ? [limit(x,0,1), limit(y,0,1), limit(pressure,.35,1.65)]
+          : [limit(x,0,1), limit(y,0,1)]);
       return points.length ? [{kind:mark.kind,size:finite(mark.size,.055,.01,.28),points}] : [];
     }) : [];
     return {
@@ -26,28 +28,37 @@
     };
   }
 
+  // Older projects store two coordinates per point. S Pen strokes optionally
+  // carry a third value so their recorded width matches preview and export.
+  function walkStroke(mark, width, height, disk) {
+    const brush = mark.size * Math.min(width,height) / 2;
+    let previous;
+    for (const [u,v,pressure=1] of mark.points) {
+      const x=u*(width-1), y=v*(height-1), radius=Math.max(.65,brush*pressure);
+      if (previous) {
+        const dx=x-previous.x, dy=y-previous.y, dr=radius-previous.radius;
+        const spacing=Math.max(1,Math.min(previous.radius,radius)*.45);
+        const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/spacing));
+        for (let step=1;step<=steps;step++) {
+          const t=step/steps;
+          disk(previous.x+dx*t,previous.y+dy*t,previous.radius+dr*t);
+        }
+      } else disk(x,y,radius);
+      previous={x,y,radius};
+    }
+  }
+
   function paintMark(mark, width, height, paint) {
-    const radius = Math.max(.65, mark.size * Math.min(width,height) / 2);
-    function disk(x,y) {
+    walkStroke(mark,width,height,(x,y,radius) => {
       const left = Math.max(0,Math.floor(x-radius));
       const right = Math.min(width-1,Math.ceil(x+radius));
       const top = Math.max(0,Math.floor(y-radius));
       const bottom = Math.min(height-1,Math.ceil(y+radius));
-      for (let py = top; py <= bottom; py++) for (let px = left; px <= right; px++) {
-        const distance = Math.hypot(x-px,y-py);
-        if (distance <= radius) paint(py * width + px, distance / radius);
+      for (let py=top;py<=bottom;py++) for (let px=left;px<=right;px++) {
+        const distance=Math.hypot(x-px,y-py);
+        if (distance<=radius) paint(py*width+px,distance/radius);
       }
-    }
-    let previous;
-    for (const [u,v] of mark.points) {
-      const point = [u * (width-1), v * (height-1)];
-      if (previous) {
-        const [dx,dy] = [point[0]-previous[0],point[1]-previous[1]];
-        const steps = Math.max(1,Math.ceil(Math.hypot(dx,dy) / Math.max(1,radius*.45)));
-        for (let step=1;step<=steps;step++) disk(previous[0]+dx*step/steps,previous[1]+dy*step/steps);
-      } else disk(...point);
-      previous=point;
-    }
+    });
   }
 
   function heap() {
@@ -346,14 +357,12 @@
 
     function drawPoints(mark) {
       paint.save(); paint.strokeStyle=toolColors[mark.kind]; paint.fillStyle=toolColors[mark.kind]; paint.globalAlpha=.72;
-      paint.lineCap="round";paint.lineJoin="round";paint.lineWidth=Math.max(2,mark.size * Math.min(preview.width,preview.height));
       paint.beginPath();
-      for (const [index,[x,y]] of mark.points.entries()) {
-        if (index) paint.lineTo(x*preview.width,y*preview.height); else paint.moveTo(x*preview.width,y*preview.height);
-      }
-      if (mark.points.length===1) {
-        const [x,y]=mark.points[0];paint.arc(x*preview.width,y*preview.height,paint.lineWidth*.5,0,Math.PI*2);paint.fill();
-      } else paint.stroke();
+      walkStroke(mark,preview.width,preview.height,(x,y,radius)=>{
+        paint.moveTo(x+radius,y);
+        paint.arc(x,y,radius,0,2*Math.PI);
+      });
+      paint.fill();
       paint.restore();
     }
 
@@ -440,24 +449,42 @@
     };
     const on = (target,event,listener) => target.addEventListener(event,listener,{signal:controller.signal});
 
+    function strokePoint(event) {
+      const xy=point(event);
+      if (event.pointerType==="pen") xy.push(window.BissePen.scale(event));
+      return xy;
+    }
+
     on(preview,"pointerdown",event => {
-      if (!ready()||ui.busy||event.button!==0||stroke) return;
+      if (!ready() || ui.busy || !event.isPrimary || event.button!==0) return;
+      if (stroke && event.pointerType==="pen" && stroke.pointerType==="touch") stroke=null;
+      if (stroke) return;
+      event.preventDefault();
       const position=point(event);ui.cursor=position;ui.cursorVisible=false;
       preview.focus({preventScroll:true});
-      if (config.mode==="portrait") { placePortrait(...position);return; }
+      if (config.mode==="portrait") {placePortrait(...position);return;}
       preview.setPointerCapture(event.pointerId);
-      stroke={kind:ui.tool,size:config.brush/100,points:[position],pointerId:event.pointerId};
+      stroke={kind:ui.tool,size:config.brush/100,points:[strokePoint(event)],pointerId:event.pointerId,pointerType:event.pointerType};
       ui.marks=true;find("#portrait-marks").checked=true;draw();
     });
     on(preview,"pointermove",event => {
-      if (!stroke||stroke.pointerId!==event.pointerId||stroke.points.length>=1800)return;
-      stroke.points.push(point(event));draw();
+      if (!stroke || stroke.pointerId!==event.pointerId || stroke.points.length>=1800) return;
+      const samples=event.getCoalescedEvents?.() || [];
+      for (const sample of samples.length ? samples : [event]) {
+        if (stroke.points.length>=1800) break;
+        stroke.points.push(strokePoint(sample));
+      }
+      draw();
     });
     on(preview,"pointerup",event => {
-      if (!stroke||stroke.pointerId!==event.pointerId)return;
+      if (!stroke || stroke.pointerId!==event.pointerId) return;
       const {kind,size,points}=stroke;stroke=null;recordMark({kind,size,points});
     });
-    on(preview,"pointercancel",event => { if (stroke?.pointerId===event.pointerId) {stroke=null;draw();} });
+    const cancelStroke=event=>{
+      if (stroke?.pointerId===event.pointerId) {stroke=null;draw();}
+    };
+    on(preview,"pointercancel",cancelStroke);
+    on(preview,"lostpointercapture",cancelStroke);
     on(preview,"keydown",event => {
       if (!ready()||ui.busy||event.altKey||event.ctrlKey||event.metaKey) return;
       const deltas={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};

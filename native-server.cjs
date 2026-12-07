@@ -1,4 +1,4 @@
-const { spawn } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const { createReadStream, existsSync, unlinkSync, rmdirSync } = require("node:fs");
 const { mkdtemp, writeFile, stat, readFile, unlink, rmdir } = require("node:fs/promises");
 const { randomUUID } = require("node:crypto");
@@ -26,16 +26,30 @@ process.once("exit",()=>{
 class RequestError extends Error {
   constructor(status,message) { super(message); this.status=status; }
 }
+let selectedWindowsPython;
 function python() {
   if (process.env.GLASSLINE_PYTHON) return process.env.GLASSLINE_PYTHON;
   const win = process.platform === "win32";
   const isolated = join(root,"native-python",win ? "Scripts" : "bin",win ? "python.exe" : "python");
   if (existsSync(isolated)) return isolated;
-  if (win) {
-    const managed = join(homedir(),".cache","codex-runtimes","codex-primary-runtime","dependencies","python","python.exe");
-    if (existsSync(managed)) return managed;
+  if (!win) return "python3";
+  if (selectedWindowsPython) return selectedWindowsPython;
+  // Ask the Windows launcher for the 64-bit 3.12 interpreter matching the
+  // packaged extension modules. Never interpolate interpreter paths into a shell.
+  const probe = spawnSync("py.exe",["-3.12","-c",
+    "import json,struct,sys; print(json.dumps(sys.executable if struct.calcsize('P')==8 and sys.version_info[:2]==(3,12) else None))"
+  ],{encoding:"utf8",windowsHide:true,timeout:3000});
+  if (probe.status===0) {
+    try {
+      const candidate=JSON.parse(probe.stdout.trim());
+      if (typeof candidate==="string" && existsSync(candidate)) selectedWindowsPython=candidate;
+    } catch { /* Fall back to the previous Python resolution. */ }
   }
-  return win ? "python.exe" : "python3";
+  if (!selectedWindowsPython) {
+    const managed=join(homedir(),".cache","codex-runtimes","codex-primary-runtime","dependencies","python","python.exe");
+    selectedWindowsPython=existsSync(managed) ? managed : "python.exe";
+  }
+  return selectedWindowsPython;
 }
 function message(status,text) { throw new RequestError(status,text); }
 function reply(response,status,payload) {
@@ -244,7 +258,7 @@ async function createJob(request,response) {
   })();
   reply(response,202,{jobId:id});
 }
-function nativeRoutes({lan,port}) {
+function nativeRoutes({lan,port,secure=false}) {
   const hosts=new Set(["127.0.0.1","localhost","[::1]"]);
   if(lan) for(const entry of Object.values(networkInterfaces()).flat()) {
     if(entry.family==="IPv4") hosts.add(entry.address);
@@ -255,7 +269,7 @@ function nativeRoutes({lan,port}) {
     try {
       const hostValue=request.headers.host;
       const allowed=Array.from(hosts).some(host=>hostValue===`${host}:${port}`);
-      if(!allowed || (request.headers.origin && request.headers.origin!==`http://${hostValue}`) ||
+      if(!allowed || (request.headers.origin && request.headers.origin!==`${secure?"https":"http"}://${hostValue}`) ||
         request.headers["sec-fetch-site"]==="cross-site") message(403,"Behandlingen er begrænset til studiet på den lokale server.");
       if(!["GET","HEAD"].includes(request.method) && request.headers["x-glassline-local"]!=="1") message(403,"Handlingen mangler bekræftelse fra studiet.");
       if(path==="/decode") await runDecode(request,response,url);

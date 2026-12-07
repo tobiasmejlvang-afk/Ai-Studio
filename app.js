@@ -44,7 +44,7 @@
   const isViewer = () => ["edit","ai","portrait"].includes(ui.room);
   const isBusyError = error => error?.name === "AbortError";
   const errorMessage = error => error?.message || "Der opstod en fejl.";
-  const advanced = window.StudioTools.create({
+  const advanced = window.StudioAdvanced.create({
     project:()=>project,asset,current,render,commit,save,notify,sliders,uuid:Project.uuid,
     compare:()=>setCompare(),schedule:scheduleRender,redraw:refresh,
     prepare:()=>{
@@ -73,13 +73,15 @@
     if (tabConflict) { status("Autosave sat på pause i denne fane"); return; }
     const snapshot = structuredClone(project);
     writes = writes.catch(() => {}).then(async () => {
-      if (tabConflict) return;
+      if (tabConflict) return false;
       await Project.localWrite(snapshot);
       if (localChannel) localChannel.postMessage({id:tabId});
       if (asset()) status("Gemt lokalt");
+      return true;
     }).catch(error => {
       status("Lokal lagring mislykkedes");
       notify(`Gem en projektfil. ${errorMessage(error)}`, true);
+      return false;
     });
     return writes;
   }
@@ -272,8 +274,8 @@
     for (const [id,on] of Object.entries({compare:ui.compare,clean:ui.clean,clipping:ui.clipping,overlays:ui.overlays,mask:ui.tab === "masks"})) {
       pressed(id,on);
     }
-    $("action-undo").disabled = !item || item.cursor === 0;
-    $("action-redo").disabled = !item || item.cursor >= item.history.length - 1;
+    $("action-undo").disabled = !item || (item.cursor === 0 && !toolParent(item));
+    $("action-redo").disabled = !item || (item.cursor >= item.history.length - 1 && !toolChild(item));
     for (const id of ["export","compare","mask","clipping"]) $(`action-${id}`).disabled = !item;
     document.body.classList.toggle("clean-mode", ui.clean);
     $("workbench").classList.toggle("is-clean", ui.clean);
@@ -356,7 +358,7 @@
       state,asset()?.info?.width || 1,asset()?.info?.height || 1);
     return {
       ...mapped,
-      r:ui.brush * Math.min(crop.w,crop.h), erase:ui.tool === "erase",
+      r:ui.brush * Math.min(crop.w,crop.h) * window.BissePen.scale(event), erase:ui.tool === "erase",
     };
   }
   const action = (id, label, klass = "", data = "", disabled = false, icon = "") =>
@@ -564,7 +566,8 @@
         ${heading("Portrætstudio")}
         <p>Arbejd på et valgt område med hudtone, rødme og skygger. Se før og efter i samme udsnit.</p>
         ${action("portrait-studio","Åbn portrætstudio","primary")}
-        ${action("portrait-background","Fjern baggrund","subtle-button")}
+        ${action("portrait-background","Fjern baggrund med pensel","subtle-button")}
+        ${action("toolbox-lasso","Frilæg med lasso og Auto","subtle-button")}
         ${action("object-remove","Fjern objekt med lokal model","subtle-button")}
       </section>${advanced.objectsPanel()}`;
       return;
@@ -738,6 +741,9 @@
     {key:"skills",label:"Åbn billedfærdigheder",detail:"Viser de lokale, målestyrede billedfærdigheder."},
     {key:"auto",label:"Beregn Auto",detail:"Måler billedet før og efter et lokalt Auto-forslag."},
     {key:"portrait",label:"Åbn portrætstudio",detail:"Åbner portrætredigering og frilægning."},
+    {key:"toolbox:lasso",label:"Lasso og udklip",detail:"Markér et motiv, fjern baggrunden eller lav et objektlag til et andet billede."},
+    {key:"toolbox:shadow",label:"Fjern skygger",detail:"Se en lokal lyskorrektion og tilpas styrken."},
+    {key:"toolbox:reflection",label:"Fjern refleksioner",detail:"Dæmp genskin i billedet eller i en lassomarkering."},
     {key:"books",label:"Åbn fotobog og scrapbog",detail:"Går til Bøger og design."},
   ];
   function commandResults(value = "") {
@@ -812,6 +818,11 @@
   }
   function runCommand(key) {
     closeModal();
+    if (key.startsWith("toolbox:")) {
+      if (!isViewer()) setRoom("edit");
+      toolbox.open(key.slice(8));
+      return;
+    }
     if (key === "skills" || key.startsWith("skill:")) {
       ui.suggestion = ui.maskId = null;
       ui.clean = false;
@@ -944,10 +955,11 @@
       <p class="subtle">Denne funktion bruger et workflow, du selv har gjort klar i ComfyUI. Se anvisningerne i startguiden. Forbindelsen afprøves ved afsendelse.</p>
       <button class="button primary" type="submit">Se hvad der sendes</button></form>`);
   }
-  function localGeneration(mode) {
-    const item=asset(), target=project, snapshot=structuredClone(current());
+  function localGeneration(mode = "remove", initialMask = null) {
+    const item=asset(), target=project;
     if (!item) return;
-    window.GlassLocalGeneration.open({item,mode,showModal,closeModal,notify,render:options=>render(item,snapshot,options),
+    const snapshot=structuredClone(current());
+    return window.GlassLocalGeneration.open({item,mode,initialMask,showModal,closeModal,notify,render:options=>render(item,snapshot,options),
       accept:async (blob,generation)=>{
         if(project!==target || !project.assets.includes(item) || item.deleted) throw Error("Åbn kildebilledets projekt, før resultatet gemmes.");
         const labels={remove:"fjernelse",extend:"udvidelse",replace:"erstatning"};
@@ -1032,6 +1044,7 @@
       return saved.subfolder ? `${saved.subfolder}/${saved.name}` : saved.name;
     }
     try {
+      if (!await window.StudioInstall.hostAvailable()) throw Error("ComfyUI kræver den lokale studioserver på Windows.");
       await call("system_stats");
       const image = await render(plan.item,plan.state,{maxSide:2048,format:"image/png",signal});
       const id = Project.uuid();
@@ -1075,8 +1088,8 @@
     save:saveProject,
     export:openExport,
     command:openCommands,
-    undo:()=>jump(-1),
-    redo:()=>jump(1),
+    undo:()=>undoOrRedo(-1),
+    redo:()=>undoOrRedo(1),
     compare:()=>setCompare(),
     clean:()=>setClean(),
     clipping:()=>{ui.clipping=!ui.clipping;ui.overlays=true;paintViewControls();scheduleRender();},
@@ -1178,6 +1191,7 @@
     "command-run":runCommand,
     generate:()=>localGeneration(),
     "object-remove":()=>localGeneration("remove"),
+    "toolbox-lasso":()=>toolbox.open("lasso"),
     "portrait-studio":()=>openPortrait("portrait"),
     "portrait-background":()=>openPortrait("background"),
     "studio-jump":id=>{
@@ -1215,7 +1229,133 @@
       else showModal("Åbn projekt",`<p>Fortsæt med ${escape(file.name)}, som indeholder ${pendingProject.assets.length} originale billeder. Gem først det projekt, der er åbent, hvis du vil kunne vende tilbage til det.</p><div class="control-actions wrap">${action("save","Gem aktuelt projekt","subtle-button")}${action("open-project-confirm","Åbn valgt projekt","primary")}</div>`);
     } catch (error) { notify(errorMessage(error),true); }
   }
+  // The designer works on a rendered copy. The project retains its original,
+  // native derivative, slider history and all the new PNG assets.
+  let toolbox, toolboxSource;
+  function hasPendingToolEdits() {
+    return Boolean(ui.suggestion || ui.draft || activeSkill() || skillWork || advanced.active() || advanced.isBusy());
+  }
+  let toolboxTicket = 0;
+  const toolboxRedo = new WeakMap();
+
+  function stillCurrent(source) {
+    return source && source.project === project && source.item === asset()
+      && source.entry === source.item.history[source.item.cursor]
+      && !tabConflict && !hasPendingToolEdits();
+  }
+  async function toolboxSnapshot() {
+    const ticket = ++toolboxTicket, item = asset();
+    toolboxSource = null;
+    if (!item) return null;
+    if (tabConflict) throw Error('En anden fane har gemt projektet. Gem dit arbejde og genåbn det i én fane.');
+    if (hasPendingToolEdits()) throw Error('Afslut den åbne forhåndsvisning, inden du bruger værktøjskassen.');
+    const source = {project, item, entry:item.history[item.cursor]};
+    const frame = await render(item, source.entry.state, {maxSide:0, format:'image/png'});
+    const bitmap = await createImageBitmap(frame.blob);
+    try {
+      if (ticket !== toolboxTicket || !stillCurrent(source)) throw Error('Billedet er ændret. Åbn værktøjskassen igen.');
+      const canvas = Object.assign(document.createElement('canvas'), {width:bitmap.width, height:bitmap.height});
+      canvas.getContext('2d', {willReadFrequently:true}).drawImage(bitmap, 0, 0);
+      toolboxSource = source;
+      return canvas;
+    } finally {bitmap.close();}
+  }
+  async function toolboxCommit(canvas, label) {
+    const source = toolboxSource;
+    const changed = () => Error('Billedet eller projektet er ændret. Åbn værktøjskassen igen.');
+    if (!stillCurrent(source)) throw changed();
+    const blob = await new Promise((resolve, reject) => canvas.toBlob(
+      result => result ? resolve(result) : reject(Error('Billedkopien kunne ikke gemmes som PNG.')), 'image/png'));
+    const info = await Engine.inspect(blob);
+    if (!stillCurrent(source) || source !== toolboxSource) throw changed();
+    const parent = source.item;
+    const stem = parent.studioBase || baseName(parent.name);
+    const item = Project.add(project, blob, stem + ' · ' + label + '.png', info, {
+      imported:Date.now(), folder:parent.folder, sourceId:parent.id, studioBase:stem,
+      studioTool:{label, parentCursor:parent.cursor, parentAt:source.entry.at},
+    });
+    toolboxSource = null;
+    activate(item.id, 'edit');
+    const saved = await persist();
+    if (saved) notify(label + ' er gemt som en ny billedkopi.');
+    else notify('Kopien er åben, men den lokale lagring mislykkedes. Brug Gem projekt for at beholde den.', true);
+    return true;
+  }
+  function toolParent(item) {
+    if (!item?.studioTool || item.cursor !== 0) return null;
+    return project.assets.find(parent => !parent.deleted && parent.id === item.sourceId
+      && parent.cursor === item.studioTool.parentCursor
+      && parent.history[parent.cursor]?.at === item.studioTool.parentAt);
+  }
+  function toolChild(item) {
+    const next = item && toolboxRedo.get(item);
+    if (next && next.entry === item.history[item.cursor] && !next.child.deleted
+      && project.assets.includes(next.child)) return next.child;
+    return null;
+  }
+  function undoOrRedo(direction) {
+    const item = asset();
+    if (!item) return;
+    const parent = direction === -1 && toolParent(item);
+    const child = direction === 1 && toolChild(item);
+    if (parent) {
+      toolboxRedo.set(parent, {entry:parent.history[parent.cursor], child:item});
+      activate(parent.id, 'edit');
+      notify('Tilbage til kildebilledet. Kopien ligger i biblioteket.');
+    } else if (child) {
+      toolboxRedo.delete(item);
+      activate(child.id, 'edit');
+    } else {
+      jump(direction);
+    }
+  }
+  function mountToolbox() {
+    const tab = key => () => {
+      setRoom('edit');
+      handlers['inspector-tab'](key);
+    };
+    toolbox = window.StudioTools.mount({
+      anchor:document.querySelector('.view-actions'),
+      snapshot:toolboxSnapshot, commit:toolboxCommit, notify,
+      openModel(maskCanvas) {
+        if (!stillCurrent(toolboxSource)) throw Error('Åbn værktøjskassen igen på det billede, du vil redigere.');
+        return localGeneration('remove', maskCanvas);
+      },
+      layerTargets:() => project.assets.filter(item => !item.deleted && item !== asset())
+        .map(({id,name}) => ({id,name})),
+      async placeLayer(file, targetId) {
+        const source=toolboxSource;
+        if (!stillCurrent(source)) throw Error('Kildebilledet er ændret. Åbn værktøjskassen igen.');
+        const target=project.assets.find(item=>item.id===targetId && !item.deleted && item!==source.item);
+        if (!target) throw Error('Vælg et andet billede i projektet.');
+        if ((Project.state(target).objects?.length || 0)>=6 || (target.objectSources?.length || 0)>=48)
+          throw Error('Der er ikke plads til flere objektlag på dette billede.');
+        const returnRoom=ui.room;
+        activate(target.id,'portrait');
+        try {
+          if (!await advanced.addObject(file)) throw Error('Objektlaget kunne ikke klargøres.');
+        } catch (error) {
+          if (source.project === project && target === asset() && !source.item.deleted)
+            activate(source.item.id,returnRoom);
+          throw error;
+        }
+        $('studio-objects')?.scrollIntoView({block:'nearest'});
+      },
+      shortcuts:[
+        {label:'Importér billeder', run:handlers.import},
+        {label:'Tone og lys', run:tab('tones')}, {label:'Farve', run:tab('color')},
+        {label:'Beskæring og rotation', run:tab('shape')}, {label:'Penselmasker', run:tab('masks')},
+        {label:'Auto og færdigheder', run:() => setRoom('ai')},
+        {label:'Portrætstudio', run:() => setRoom('portrait')},
+        {label:'Objektlag', run:() => {setRoom('portrait');handlers['studio-jump']('studio-objects');}},
+        {label:'Bøger og design', run:() => setRoom('design')},
+        {label:'Lokal modelredigering', run:handlers.generate}, {label:'Eksportér billede', run:handlers.export}
+      ]
+    });
+  }
+
   function bind() {
+    mountToolbox();
     document.addEventListener("click",event=>{
       const studioAction=event.target.closest("[data-studio-action]");
       if (studioAction) {advanced.action(studioAction);return;}
@@ -1237,6 +1377,7 @@
     $("brush-surface").addEventListener("pointermove",moveStroke);
     $("brush-surface").addEventListener("pointerup",finishStroke);
     $("brush-surface").addEventListener("pointercancel",finishStroke);
+    $("brush-surface").addEventListener("lostpointercapture",finishStroke);
     const viewer=$("viewer");
     viewer.addEventListener("pointerdown",event=>{
       if (!asset() || event.target.closest("button,input,.viewer-toolbar,.viewer-controls") || event.target.id==="brush-surface") return;
@@ -1321,6 +1462,7 @@
       }
     });
     document.addEventListener("keydown",event=>{
+      if ($("studio-tools-dialog")?.open) return;
       const writing=event.target.matches("input,textarea,select,[contenteditable]");
       const key=event.key.toLowerCase(), mod=event.ctrlKey||event.metaKey;
       if (mod && key==="k") {event.preventDefault();openCommands();return;}
@@ -1330,7 +1472,7 @@
       if (mod && ["z","y","o"].includes(key)) {
         event.preventDefault();
         if (key==="o") handlers.open();
-        else jump(key==="y" || event.shiftKey ? 1 : -1);
+        else undoOrRedo(key==="y" || event.shiftKey ? 1 : -1);
       }
       if (!mod && key==="b") setCompare();
       if (!mod && key==="f") setClean();

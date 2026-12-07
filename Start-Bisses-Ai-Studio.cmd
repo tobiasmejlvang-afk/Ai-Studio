@@ -12,5 +12,11 @@ if errorlevel 1 (
     exit /b 1
   )
 )
+if exist "%~dp0Klargor-Microsoft-Runtime.cmd" (
+  call "%~dp0Klargor-Microsoft-Runtime.cmd"
+  if errorlevel 1 echo Browserens redigering og motivmodel kan stadig bruges.
+)
 "%STUDIO_NODE%" "%~dp0server.cjs" --open %*
-if errorlevel 1 pause
+set "BISSE_RESULT=%ERRORLEVEL%"
+if not "%BISSE_RESULT%"=="0" pause
+exit /b %BISSE_RESULT%

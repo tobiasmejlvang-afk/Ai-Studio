@@ -80,10 +80,10 @@
     const visible=overlay.getContext("2d");
     function point(event) {
       const rect=overlay.getBoundingClientRect();
-      return {x:(event.clientX-rect.left)*overlay.width/rect.width,y:(event.clientY-rect.top)*overlay.height/rect.height};
+      return {x:(event.clientX-rect.left)*overlay.width/rect.width,y:(event.clientY-rect.top)*overlay.height/rect.height,pressure:window.BissePen.scale(event)};
     }
     function draw(previous,next) {
-      const width=Math.max(2,Math.min(overlay.width,overlay.height)*Number(form.elements.brush.value)/100);
+      const width=Math.max(2,Math.min(overlay.width,overlay.height)*Number(form.elements.brush.value)/100 * next.pressure);
       mask.strokeStyle=mask.fillStyle=current.erase?"#000":"#fff";
       mask.lineWidth=width;
       mask.lineCap="round";
@@ -116,10 +116,10 @@
       if(pointer!==event.pointerId) return;
       const next=point(event);draw(previous,next);previous=next;scheduleMarks();
     });
-    for(const name of ["pointerup","pointercancel"]) overlay.addEventListener(name,event=>{if(pointer===event.pointerId) pointer=undefined;});
+    for(const name of ["pointerup","pointercancel","lostpointercapture"]) overlay.addEventListener(name,event=>{if(pointer===event.pointerId) pointer=undefined;});
     current.clear=()=>{mask.fillStyle="#000";mask.fillRect(0,0,overlay.width,overlay.height);paintMarks();};
     for (const type of ["paint","erase"]) form.querySelector(`[data-do="local-generation-${type}"]`).setAttribute("aria-pressed",String(type===(current.erase?"erase":"paint")));
-    form.elements.mode.value=current.choice?.mode||"remove";
+    form.elements.mode.value=current.choice?.mode||current.ui.mode||"remove";
     if (current.choice) {
       form.elements.direction.value=current.choice.direction;
       form.elements.margin.value=current.choice.margin;
@@ -272,8 +272,20 @@
       current.plan={input,mask,width,height,mode,frame,bounds,transition:choice.transition,shadowStrength:choice.shadowStrength,
         shadowSurface:choice.shadowSurface,
         reference:mode==="replace"?current.reference:null,prompt:choice.prompt};
+      let selectionView="";
+      if (current.ui.initialMask && mode==="remove") {
+        const overlay=$("local-generation-mask");
+        const preview=await png(overlay);
+        if(current.abort.signal.aborted) return;
+        if(current.reviewURL) URL.revokeObjectURL(current.reviewURL);
+        current.reviewURL=url(current,preview);
+        selectionView=`<div class="local-mask-view" style="aspect-ratio:${width}/${height}">
+          <img src="${current.sourceURL}" alt="Billedkopi til lokal rekonstruktion">
+          <img src="${current.reviewURL}" alt="Det markerede område er fremhævet med orange">
+          </div><p>Modellen udfylder det orange område med nye billeddetaljer. Gennemse resultatet, før du gemmer en ny version.</p>`;
+      }
       current.ui.showModal("Godkend lokal generering",`<section class="stack" id="local-generation-review">
-        <p>Studiet sender følgende til sin server på denne computer eller din valgte vært på lokalnettet. Modellen kører dér på CPU.</p>
+        ${selectionView}<p>Studiet sender følgende til sin server på denne computer eller din valgte vært på lokalnettet. Modellen kører dér på CPU.</p>
         <dl class="metric-list"><div><dt>Handling</dt><dd>${labels[mode]}</dd></div>
         ${mode!=="remove" ? `<div><dt>Kantovergang</dt><dd>${transitions[choice.transition]}</dd></div>` : ""}
         ${mode==="replace" && choice.transition==="studio" ? `<div><dt>Kontaktskygge</dt><dd>${choice.shadowStrength} %</dd></div>` : ""}
@@ -307,6 +319,8 @@
       form.append("mask",plan.mask,"mask.png");
       if(plan.reference) form.append("reference",plan.reference,"reference.png");
       if(plan.prompt) form.append("prompt",plan.prompt);
+      if (!await window.StudioInstall.hostAvailable()) throw Error("Den lokale studioserver er ikke tilgængelig. Start den, og prøv igen.");
+      if (signal.aborted) return;
       const created=await (await request("/local-model/jobs",{method:"POST",body:form})).json();
       current.jobId=created.jobId;
       if(signal.aborted) {await cleanup(current);return;}
@@ -340,16 +354,14 @@
     } finally {current.running=false;}
   }
   async function open(ui) {
-    if(location.hostname.endsWith(".github.io")) {
-      ui.showModal("Lokal objektredigering",'<p>Fjernelse, udvidelse og erstatning med MI-GAN kører i den lokale Windows-pakke.</p><p><a href="https://github.com/tobiasmejlvang-afk/Ai-Studio/releases">Åbn Windows-pakker på GitHub</a></p>');
-      return;
-    }
     if(editor) await cleanup(editor);
     const current={ui,urls:[],abort:new AbortController()};
     editor=current;
     ui.showModal("Generativ redigering","<p role=\"status\">Kontrollerer den lokale model …</p>");
     try {
       const {signal}=current.abort;
+      if (!await window.StudioInstall.hostAvailable()) throw Error("Denne funktion kræver den lokale studioserver. Start den på pc’en, og åbn studiet på serverens adresse.");
+      if (signal.aborted) return;
       const model=await (await request("/local-model/status",{signal})).json();
       if(signal.aborted) return;
       current.model=model;
@@ -365,8 +377,24 @@
       if(signal.aborted) {current.bitmap.close();return;}
       current.mask=canvas(current.bitmap.width,current.bitmap.height);
       const fill=current.mask.getContext("2d",{willReadFrequently:true});
-      fill.fillStyle="#000";fill.fillRect(0,0,current.mask.width,current.mask.height);
+      if (ui.initialMask) {
+        // The toolbox stores selection strength in alpha. Its RGB may be black.
+        // Create the opaque grayscale PNG expected by MI-GAN at the render size.
+        const initial=ui.initialMask, w=current.mask.width, h=current.mask.height;
+        if (!initial.width || !initial.height ||
+            Math.abs(initial.width * h - initial.height * w) > 2 * Math.max(initial.width,initial.height,w,h))
+          throw Error("Lassoen passer ikke længere til billedets beskæring.");
+        fill.drawImage(initial,0,0,w,h);
+        fill.globalCompositeOperation="source-in";
+        fill.fillStyle="#fff";fill.fillRect(0,0,w,h);
+        fill.globalCompositeOperation="destination-over";
+        fill.fillStyle="#000";fill.fillRect(0,0,w,h);
+        fill.globalCompositeOperation="source-over";
+      } else {
+        fill.fillStyle="#000";fill.fillRect(0,0,current.mask.width,current.mask.height);
+      }
       renderForm(current);
+      if (ui.initialMask) await prepare(current,$("local-generation-form"));
     } catch(error) {
       if(!current.abort.signal.aborted) ui.showModal("Lokal model kunne ikke åbnes",`<p role="alert">${safe(error.message)}</p>${button("local-generation-reload","Kontrollér igen")}`);
     }

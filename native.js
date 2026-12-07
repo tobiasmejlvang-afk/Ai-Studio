@@ -13,7 +13,7 @@
     return null;
   }
   async function decode(blob, format, {signal} = {}) {
-    if (location.hostname.endsWith(".github.io")) throw Error("RAW og HEIF åbnes i den lokale Windows-pakke. Du kan importere JPEG, PNG og WebP her.");
+    if (!await window.StudioInstall.hostAvailable()) throw Error("RAW og HEIF åbnes i den lokale Windows-pakke. Du kan importere JPEG, PNG og WebP her.");
     const response = await fetch(`/decode?format=${encodeURIComponent(format)}`, {
       method:"POST", headers:{"Content-Type":"application/octet-stream","X-Glassline-Local":"1"}, body:blob, signal,
     });

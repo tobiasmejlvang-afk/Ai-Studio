@@ -2,16 +2,30 @@
   "id": "./",
   "name": "Bisse’s Ai Studio",
   "short_name": "Bisse’s Studio",
-  "description": "Dansk billedstudio med lokale billedværktøjer, portrætter, fotobøger og batch.",
+  "description": "Bisse’s Ai Studio 1.7 med lokal motivmarkering, lyskorrektion, portrætter, fotobøger og batch.",
   "lang": "da",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#1a1b1b",
   "theme_color": "#252626",
-  "categories": ["photo", "productivity"],
+  "categories": [
+    "photo",
+    "productivity"
+  ],
   "icons": [
-    {"src": "assets/bisse/appikon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-    {"src": "assets/bisse/appikon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
-  ]
+    {
+      "src": "assets/bisse/appikon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/bisse/appikon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "orientation": "any"
 }
