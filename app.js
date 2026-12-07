@@ -4,12 +4,13 @@
   const Project = window.GlassProject;
   const Engine = window.Optics;
   const Native = window.GlassNative;
+  const Skills = window.GlassSkills;
   const escape = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const decimal = (n, digits = 1) => Number(n || 0).toLocaleString("da-DK", {maximumFractionDigits: digits});
   const percent = n => `${decimal(Number(n) * 100)} %`;
   const baseName = name => name.replace(/\.[^.]+$/, "");
   const supported = new Map([["jpg","image/jpeg"],["jpeg","image/jpeg"],["png","image/png"],["webp","image/webp"]]);
-  const names = {library:"Bibliotek",edit:"Redigering",ai:"AI-studie",design:"Design",batch:"Batch",settings:"Indstillinger"};
+  const names = {library:"Bibliotek",edit:"Redigering",ai:"AI-studie",portrait:"Portrætstudio",design:"Bøger og design",batch:"Batch",settings:"Indstillinger"};
   const sliders = {
     exposure:["Eksponering",-3,3,.05," EV"], highlights:["Højlys",-100,100,1], shadows:["Skygger",-100,100,1],
     contrast:["Kontrast",-100,100,1], saturation:["Mætning",-100,100,1], warmth:["Temperatur",-100,100,1],
@@ -25,16 +26,37 @@
   let writes = Promise.resolve();
   let generationController;
   let importController;
+  const skillMeasures = new WeakMap();
+  let skillWork, skillPreview, skillNotice;
+  let portraitCleanup, portraitSession;
+  let skillFilter = "all";
   let tabConflict = false;
   let localChannel;
   const tabId = Project.uuid();
   const asset = () => project.assets.find(item => item.id === project.activeId && !item.deleted);
   const current = () => Project.state(asset());
   const image = item => item.decoded || item.blob;
-  const render = (item, state, options) => Engine.render(image(item), state, {...options,captureDate:item.info?.metadata?.date});
-  const isViewer = () => ui.room === "edit" || ui.room === "ai";
+  function objectSources(item) {
+    const pending = advanced.active();
+    return pending?.item === item && pending?.resource ? [...(item.objectSources || []),pending.resource] : item.objectSources;
+  }
+  const render = (item, state, options) => Engine.render(image(item), state, {...options,objectSources:objectSources(item),captureDate:item.info?.metadata?.date});
+  const isViewer = () => ["edit","ai","portrait"].includes(ui.room);
   const isBusyError = error => error?.name === "AbortError";
   const errorMessage = error => error?.message || "Der opstod en fejl.";
+  const advanced = window.StudioTools.create({
+    project:()=>project,asset,current,render,commit,save,notify,sliders,uuid:Project.uuid,
+    compare:()=>setCompare(),schedule:scheduleRender,redraw:refresh,
+    prepare:()=>{
+      if (!isViewer()) setRoom("ai");
+      clearSkills();
+      Object.assign(ui,{suggestion:null,draft:null,maskId:null,clean:false});
+    },
+    preferences:(prefs,key)=>{
+      if (key === "zoom" || key === "reset") {ui.zoom=prefs.zoom;ui.panX=0;ui.panY=0;}
+      if (key === "split" || key === "reset") ui.split=prefs.split;
+    },
+  });
 
   function status(message) { $("status-text").textContent = message; }
   function notify(message, error = false) {
@@ -152,13 +174,16 @@
     if (!project.assets.some(item => item.id === id && !item.deleted)) return;
     if (project.activeId !== id) clearViewer();
     project.activeId = id;
-    Object.assign(ui,{suggestion:null, maskId:null, draft:null, zoom:100, panX:0, panY:0});
+    advanced.cancel();
+    Object.assign(ui,{suggestion:null, maskId:null, draft:null, zoom:advanced.prefs().zoom, panX:0, panY:0});
     if (room) setRoom(room);
     else refresh();
     save();
   }
   function commit(item, next, label, key) {
     if (!Project.commit(item, next, label, key)) return false;
+    advanced.cancel();
+    clearSkills();
     ui.draft = null;
     ui.suggestion = null;
     save();
@@ -187,6 +212,10 @@
   }
   function liveState() {
     if (ui.suggestion) return suggestionState(ui.suggestion);
+    const extra = advanced.active();
+    if (extra) return extra.state;
+    const skill = activeSkill();
+    if (skill) return skillState(skill).state;
     return ui.draft || current();
   }
   function cacheImage(id, blob) {
@@ -225,6 +254,13 @@
     $("split-range").hidden = !compareVisible;
     if ($("split-line")) $("split-line").hidden = !compareVisible;
     $("viewer-labels").hidden = !compareVisible;
+    const skill = activeSkill();
+    const extra = advanced.active();
+    $("viewer-before-label").textContent = extra?.beforeLabel || (skill ? "Før færdighed" : "Original");
+    $("viewer-after-label").textContent = extra?.afterLabel || (skill ? "Med færdighed" : "Redigeret");
+    $("image-original").alt = $("viewer-before-label").textContent;
+    $("image-edited").alt = $("viewer-after-label").textContent;
+    $("skill-compare")?.setAttribute("aria-pressed", String(compareVisible));
     board.style.setProperty("--split", `${ui.split}%`);
     $("split-range").value = String(ui.split);
     $("zoom-range").value = String(ui.zoom);
@@ -259,14 +295,14 @@
     renderController = controller;
     const {signal} = controller;
     const state = structuredClone(liveState());
-    const options = {maxSide:1250,signal};
+    const options = {maxSide:advanced.prefs().quality,signal};
     const overlay = ui.clipping ? "clipping" : (ui.suggestion ? ui.suggestion.maskId : ui.maskId);
     $("viewer").setAttribute("aria-busy","true");
     try {
       const jobs = [render(item,state,options)];
       const compare = ui.compare;
       const mark = Boolean(ui.overlays && !ui.clean && overlay);
-      if (compare) jobs.push(render(item,geometry(state),options));
+      if (compare) jobs.push(render(item,advanced.active()?.base || activeSkill()?.base || geometry(state),options));
       if (mark) jobs.push(render(item,state,{...options,overlay}));
       const [edited, ...extras] = await Promise.all(jobs);
       if (signal.aborted || asset() !== item) return;
@@ -297,13 +333,20 @@
     scheduleRender();
   }
   function showModal(title, content, {command = false} = {}) {
+    stopPortrait();
     const dialog = $("modal");
     dialog.classList.toggle("command-mode", command);
     $("modal-content").innerHTML = `<header class="dialog-heading"><h2 id="modal-title">${escape(title)}</h2><button class="tool-button" type="button" data-do="close-modal" aria-label="Luk dialog">×</button></header>${content}`;
     if (!dialog.open) dialog.showModal();
     requestAnimationFrame(() => dialog.querySelector("[data-autofocus]")?.focus());
   }
-  function closeModal() { if ($("modal").open) $("modal").close(); }
+  function closeModal() { if ($("modal").open) $("modal").close(); stopPortrait(); }
+  function stopPortrait() {
+    portraitSession = null;
+    portraitCleanup?.();
+    portraitCleanup = null;
+    $("modal").classList.remove("studio-portrait-modal");
+  }
   function point(event) {
     const bounds = $("brush-surface").getBoundingClientRect();
     const state = current();
@@ -365,6 +408,130 @@
       action("preview-suggestion","Se forslag","subtle-button",`data-value="${escape(suggestion.id)}"`);
     return `<div class="suggestion-card"><div class="suggestion-kicker">${suggestion.uncertain ? "USIKKERT FUND" : "LOKAL ANALYSE"}</div><strong>${escape(suggestion.title)}</strong><p>${escape(suggestion.observation)}</p>${preview ? `<p class="subtle"><b>Område</b> ${escape(suggestion.area)}<br><b>Justering ved fuld styrke</b> ${escape(changes)}</p>` : ""}${tune}</div>`;
   }
+  function activeSkill() {
+    return skillPreview?.item === asset() && skillPreview?.base === current() ? skillPreview : null;
+  }
+  const skillState = preview => Skills.apply(preview.base,preview.result.patch,preview.strength,sliders);
+  function clearSkills() {
+    skillWork?.controller.abort();
+    skillWork = skillPreview = skillNotice = null;
+  }
+  function savedSkillInfo(item, base) {
+    const saved = skillMeasures.get(item);
+    if (saved?.base === base) return saved.info;
+    return item.cursor === 0 && item.info?.quality ? item.info : null;
+  }
+  function skillMetrics(info) {
+    const quality = info?.quality;
+    if (!quality?.tone) return `<p class="subtle">${quality ? "Der er ingen synlige pixels i den aktuelle udgave." : "Mål den aktuelle udgave, eller vælg en færdighed."}</p>`;
+    const {tone,channels,noise,color} = quality;
+    const rows = [
+      ["Mellemtone",percent(tone.p50)],
+      ["Toner fra 5 til 95 %",`${percent(tone.p05)} – ${percent(tone.p95)}`],
+      ["Klipning i højlys · R / G / B",["red","green","blue"].map(key=>channels?.[key] ? percent(channels[key].highClip) : "—").join(" / ")],
+      ["Kantskarphed",`${decimal(info.sharpness,0)} / 100`],
+      ["Farveintensitet",color?.meanChroma == null ? "Ingen måling" : percent(color.meanChroma)],
+      ["Estimeret støj",noise?.sigma == null ? "For få jævne prøver" : `${decimal(noise.sigma * 255)} / 255${noise.confidence < .65 ? " · usikker" : ""}`],
+    ];
+    return `<dl class="skills-metrics">${rows.map(([label,value])=>`<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>`;
+  }
+  function skillChanges(preview) {
+    return Object.entries(skillState(preview).changed).map(([key,value])=>{
+      const delta = value - (preview.base[key] || 0);
+      return `${sliders[key][0]} ${delta > 0 ? "+" : ""}${decimal(delta,2)}${sliders[key][4] || ""}`;
+    });
+  }
+  function skillPanel(item) {
+    const base = current(), preview = activeSkill(), info = savedSkillInfo(item,base);
+    const notice = skillNotice?.item === item && skillNotice.base === base ? skillNotice.text : "";
+    const catalog = Skills.catalog.filter(skill=>skillFilter === "all" || skill.group === skillFilter);
+    const options = Object.entries({all:"Alle færdigheder",...Skills.groups}).map(([key,label])=>
+      `<option value="${key}" ${key === skillFilter ? "selected" : ""}>${escape(label)}</option>`).join("");
+    const changes = preview ? skillChanges(preview) : [];
+    const adjustable = preview && Object.values(preview.result.patch).some(Boolean);
+    return `<section class="inspector-section skills-section" aria-labelledby="skills-title">
+      <div class="skills-heading"><h3 id="skills-title" class="section-title">Billedfærdigheder</h3>
+        <p>Vælg en færdighed for at se et forslag baseret på den aktuelle redigering.</p>
+      </div>
+      <div class="skills-controls"><label class="skills-filter">Kategori<select id="skills-filter">${options}</select></label>
+        ${skillWork ? action("skill-close","Stop måling","subtle-button",'id="skill-stop"') : action("skill-measure","Mål billedet","subtle-button",'id="skill-measure"')}
+      </div>
+      <div class="skills-results">
+        <div class="skill-summary" role="status">${escape(skillWork ? "Måler de synlige pixels …" : notice)}</div>
+        ${skillMetrics(info)}
+      </div>
+      ${preview ? `<section class="skill-preview" aria-labelledby="skill-preview-title">
+        <span class="skill-meta">${preview.result.uncertain ? "Usikkert fund" : preview.skill.group === "kreativ" ? "Kreativt forslag" : "Lokal måling"}</span>
+        <h4 id="skill-preview-title">${escape(preview.skill.label)}</h4><p class="skill-summary">${escape(preview.result.observation)}</p>
+        ${adjustable ? `<label class="field" for="skill-strength">Styrke <output class="skill-preview-value" id="skill-strength-value" for="skill-strength">${preview.strength} %</output></label>
+          <input type="range" id="skill-strength" min="0" max="100" step="1" value="${preview.strength}">
+          <p class="skill-summary" id="skill-change-summary">${escape(changes.join(" · ") || "Ingen ved den valgte styrke.")}</p>` : ""}
+        <div class="skill-preview-actions">
+          ${adjustable ? action("skill-apply","Anvend","primary",'id="skill-apply"',!changes.length) : ""}
+          ${adjustable ? action("compare","Før/efter","subtle-button",`id="skill-compare" aria-pressed="${ui.compare}"`,false,"compare") : ""}
+          ${action("skill-close","Luk","subtle-button",'id="skill-close"')}
+        </div></section>` : ""}
+      <div class="skills-grid">${catalog.map(skill=>`<button type="button" class="skill-card" id="skill-card-${skill.id}" data-do="skill" data-value="${skill.id}" aria-pressed="${preview?.skill.id === skill.id}">
+        <svg class="icon skill-icon" aria-hidden="true"><use href="#i-${skill.icon}"></use></svg>
+        <span class="skill-top"><strong>${escape(skill.label)}</strong><small class="skill-meta">${escape(skill.detail)}</small></span>
+      </button>`).join("")}</div></section>`;
+  }
+  function redrawSkills(focus) {
+    const focusIsInPanel = document.activeElement?.closest?.(".skills-section");
+    renderInspector();
+    if (focusIsInPanel && focus) $(focus)?.focus();
+    paintViewControls();
+  }
+  async function measureSkill(id) {
+    const item = asset(), base = current();
+    const selected = id && Skills.catalog.find(skill=>skill.id === id);
+    if (!item || (id && !selected)) return;
+    const cached = selected && savedSkillInfo(item,base);
+    const hadPreview = Boolean(advanced.active() || activeSkill() || ui.suggestion || ui.draft);
+    advanced.cancel();
+    clearSkills();
+    ui.suggestion = ui.maskId = ui.draft = null;
+    if (cached) {
+      skillPreview = {item,base,skill:selected,result:Skills.evaluate(selected,cached,base),strength:100};
+      redrawSkills(Object.values(skillPreview.result.patch).some(Boolean) ? "skill-strength" : "skill-close");
+      scheduleRender();
+      return;
+    }
+    const controller = new AbortController();
+    const work = skillWork = {item,base,controller};
+    const {signal} = controller;
+    redrawSkills("skill-stop");
+    if (hadPreview) scheduleRender();
+    try {
+      const source = item.cursor === 0 ? image(item) : (await render(item,base,{maxSide:448,format:"image/png",signal})).blob;
+      const info = await Engine.inspect(source,{signal});
+      if (skillWork !== work || asset() !== item || current() !== base) return;
+      skillMeasures.set(item,{base,info});
+      if (selected) skillPreview = {item,base,skill:selected,result:Skills.evaluate(selected,info,base),strength:100};
+      else skillNotice = {item,base,text:info.quality?.tone ? "Målingerne er opdateret for den aktuelle udgave." : "Der er ingen synlige pixels i den aktuelle udgave."};
+    } catch (error) {
+      if (signal.aborted || skillWork !== work) return;
+      skillNotice = {item,base,text:"Målingen mislykkedes."};
+      notify(errorMessage(error),true);
+    } finally {
+      if (skillWork === work) {
+        skillWork = null;
+        const preview = activeSkill();
+        redrawSkills(preview ? Object.values(preview.result.patch).some(Boolean) ? "skill-strength" : "skill-close" : "skill-measure");
+        if (preview) scheduleRender();
+      }
+    }
+  }
+  function setSkillStrength(value) {
+    const preview = activeSkill();
+    if (!preview) return;
+    preview.strength = Number(value);
+    const changes = skillChanges(preview);
+    $("skill-strength-value").textContent = `${preview.strength} %`;
+    $("skill-change-summary").textContent = changes.join(" · ") || "Ingen ved den valgte styrke.";
+    $("skill-apply").disabled = !changes.length;
+    scheduleRender();
+  }
   function masksPanel(state) {
     const mask = state.masks?.find(mask => mask.id === ui.maskId);
     return `<section class="inspector-section"><div class="inspector-heading">${heading("Lokale masker")}</div>
@@ -392,15 +559,28 @@
       node.innerHTML = `${histogram(item.info || {})}<section class="inspector-section"><div class="inspector-heading">${heading("Forhåndsvisning")}${action("close-preview","Luk","subtle-button")}</div>${suggestionCard(ui.suggestion.suggestion,true)}</section>`;
       return;
     }
+    if (ui.room === "portrait") {
+      node.innerHTML = `${histogram(item.info || {})}<section class="inspector-section studio-portrait-group">
+        ${heading("Portrætstudio")}
+        <p>Arbejd på et valgt område med hudtone, rødme og skygger. Se før og efter i samme udsnit.</p>
+        ${action("portrait-studio","Åbn portrætstudio","primary")}
+        ${action("portrait-background","Fjern baggrund","subtle-button")}
+        ${action("object-remove","Fjern objekt med lokal model","subtle-button")}
+      </section>${advanced.objectsPanel()}`;
+      return;
+    }
     if (ui.room === "ai") {
       const info = item.info || {};
-      node.innerHTML = `${histogram(info)}<section class="inspector-section">${heading("Billedanalyse")}
-        <dl class="metric-list"><div><dt>Middellys</dt><dd>${percent(info.luma)}</dd></div><div><dt>Kantskarphed</dt><dd>${decimal(info.sharpness,2)}</dd></div>
-        <div><dt>Farvebalance</dt><dd>${decimal(info.cast?.warmth,2)} / ${decimal(info.cast?.tint,2)}</dd></div>
-        <div><dt>Horisont</dt><dd>${info.horizon ? `${decimal(info.horizon.angle)}° ${(info.horizon.confidence || 0) < .75 ? "· usikker" : ""}` : "Ingen måling"}</dd></div></dl>
+      node.innerHTML = `${histogram(info)}<nav class="inspector-section studio-panel-nav" aria-label="Værktøjer i AI-studie">
+        ${action("studio-jump","Auto","subtle-button",'data-value="studio-auto"')}
+        ${action("studio-jump","Hukommelse","subtle-button",'data-value="studio-memory"')}
+        ${action("studio-jump","Færdigheder","subtle-button",'data-value="skills-title"')}
+        ${action("studio-jump","Objektlag","subtle-button",'data-value="studio-objects"')}
+      </nav>${advanced.autoPanel()}${advanced.memoryPanel()}${skillPanel(item)}
+        <section class="inspector-section">${heading("Forslag fra originalen")}<div class="stack">${suggestions(item).length ? suggestions(item).map(suggestion => suggestionCard(suggestion)).join("") : suggestionCard(null)}</div>
         ${action("duplicates","Find mulige dubletter","subtle-button")}</section>
-        <section class="inspector-section">${heading("Forslag")}<div class="stack">${suggestions(item).length ? suggestions(item).map(suggestion => suggestionCard(suggestion)).join("") : suggestionCard(null)}</div></section>
-        <section class="inspector-section">${heading("Generativ redigering")}<p class="subtle">Fjern, udvid og erstat med den lokale model. Resultatet gemmes som et selvstændigt, genereret billede.</p>${action("generate","Åbn generativ redigering","subtle-button")}</section>`;
+        <section class="inspector-section">${heading("Generativ redigering")}<p class="subtle">Fjern, udvid og erstat med den lokale Windows-model. Resultatet gemmes som et selvstændigt billede.</p>${action("generate","Åbn generativ redigering","subtle-button")}</section>
+        ${advanced.objectsPanel()}`;
       return;
     }
     const state = current();
@@ -479,12 +659,25 @@
     <div class="settings-grid"><section>${heading("Udseende")}<label class="field">Tema<select id="settings-theme"><option value="mineral">Grafit / Rav</option><option value="pearl" ${project.theme==="pearl" ? "selected" : ""}>Perlemor</option></select></label>
     <label class="field">Kameralogo<select id="settings-brand-logo">${Object.entries(logos).map(([key,{label}])=>`<option value="${key}" ${key===brandLogoKey() ? "selected" : ""}>${label}</option>`).join("")}</select></label>
     <p class="subtle">Billedfeltet har neutral baggrund i begge temaer.</p></section>
+    ${advanced.preferencesPanel()}
+    ${installPanel()}
     <section>${heading("Lager og privatliv")}<p>${project.assets.length} originaler · ${decimal(size / 1024 / 1024,2)} MB${derivatives ? ` · ${decimal(derivatives / 1024 / 1024,2)} MB dekodede kopier` : ""}</p><p class="subtle">Originaler og historik lagres i browserens IndexedDB. Projektfilen kan flyttes til en anden installation.</p><div class="control-actions wrap">${action("save","Gem projekt","primary")}${action("open","Åbn projekt","subtle-button")}</div></section>
     <section>${heading("Farve og filformater")}<p class="subtle">RAW dekodes med LibRaw og HEIF med libheif. Studiet redigerer en 8-bit sRGB-kopi og bevarer originalens bytes. Kamerastøtte følger den lokale dekoder. CMYK og ICC-softproof er ikke implementeret.</p></section>
     <section>${heading("Genveje")}<dl class="metric-list"><div><dt>Kommandoer</dt><dd>Ctrl K</dd></div><div><dt>Fortryd / gentag</dt><dd>Ctrl Z / Ctrl Y</dd></div><div><dt>Sammenlign</dt><dd>B</dd></div><div><dt>Ren visning</dt><dd>F / Esc</dd></div><div><dt>Gem projekt</dt><dd>Ctrl S</dd></div></dl></section>
     <section>${heading("AI-kilder")}<p class="subtle">Fjernelse, udvidelse og referencebaseret erstatning kan køre lokalt med MI-GAN. Egne ComfyUI-workflows er også tilgængelige.</p><label class="field">Lokal ComfyUI-port<input id="settings-port" type="number" min="1024" max="65535" value="${project.aiSource?.port || 8188}"></label></section>
-    <section>${heading("Stilhukommelse")}<p class="subtle">Den starter tom. Gem selv et valg fra Historik. Kun globale tone- og farvejusteringer gemmes her.</p>
+    ${advanced.memoryPanel()}
+    <section>${heading("Stilbibliotek")}<p class="subtle">Gem justeringer manuelt fra Historik og anvend dem som faste værdier.</p>
     ${project.styleMemory.map(preset=>`<div class="stack memory-row"><strong>${escape(preset.name)}</strong><small>${Object.entries(preset.values).map(([k,v])=>escape((sliders[k]?.[0] || k) + " " + decimal(v,2))).join(" · ") || "Neutrale indstillinger"}</small><div class="control-actions wrap">${action("apply-memory","Anvend på aktivt foto","subtle-button",`data-value="${escape(preset.id)}"`,!asset())}${action("edit-memory","Redigér","subtle-button",`data-value="${escape(preset.id)}"`)}${action("delete-memory","Slet","subtle-button",`data-value="${escape(preset.id)}"`)}</div></div>`).join("") || '<p>Ingen gemte valg.</p>'}</section></div>`;
+  }
+  function installPanel() {
+    const install = window.StudioInstall.status();
+    const message = install.installed ? "Studiet er åbnet som installeret webapp." :
+      "Brug browserens installationsmenu. På iPhone og iPad kan du vælge Del → Føj til hjemmeskærm.";
+    const offline = install.offline === "klar" ? "Webværktøjerne er klargjort til offlinebrug på denne enhed." :
+      install.offline === "forbereder" ? "Webværktøjerne klargøres til offlinebrug." : "Offlineinstallation kræver HTTPS eller localhost.";
+    return `<section>${heading("Installér appen")}<p>${message}</p><p class="subtle">${offline}</p>
+      ${install.prompt ? action("install-app","Installér på denne enhed","primary") : ""}
+      <p class="subtle">RAW, HEIF og den lokale MI-GAN-model bruger Windows-pakken.</p></section>`;
   }
   const roomsContext = () => ({assets:project.assets.filter(item=>!item.deleted),active:asset(),project,
     save,notify,thumb,image,settings:Project.state,render,download,inspect,commit});
@@ -494,7 +687,7 @@
     panel.hidden = !showing;
     $("stage-shell").hidden = showing;
     if (!showing || ui.room === "library" || ui.room === "settings") window.GlasslineRooms?.unmount?.(panel);
-    if (!showing) return;
+    if (!showing) {panel.replaceChildren();return;}
     if (ui.room === "library") panel.innerHTML = library();
     else if (ui.room === "settings") panel.innerHTML = settings();
     else if (window.GlasslineRooms) window.GlasslineRooms.mount(panel,ui.room,roomsContext());
@@ -509,6 +702,8 @@
     if (image.getAttribute("src") !== src) image.src = src;
   }
   function refresh() {
+    advanced.sync();
+    if ((skillWork && (skillWork.item !== asset() || skillWork.base !== current())) || (skillPreview && !activeSkill())) clearSkills();
     const item = asset();
     $("asset-title").textContent = item ? baseName(item.name) : "Intet aktivt billede";
     $("asset-meta").textContent = item ? `${item.info?.width || "?"} × ${item.info?.height || "?"} px · ${(item.nativeFormat || item.blob.type.split("/")[1]).toUpperCase()}${item.generated ? " · genereret" : ""}` : "Importér JPEG, PNG, WebP, HEIF eller RAW";
@@ -521,13 +716,14 @@
     const shell = document.querySelector(".app-shell");
     if (shell) shell.dataset.room = ui.room;
     if (isViewer()) { renderInspector(); renderFilm(); }
+    else $("inspector").replaceChildren();
     renderRoom();
     paintViewControls();
     scheduleRender();
   }
   function setRoom(room) {
     if (!names[room]) return;
-    if (ui.room !== room) { ui.suggestion = null; ui.draft = null; ui.clean = false; ui.maskId = null; }
+    if (ui.room !== room) { advanced.cancel();clearSkills();ui.suggestion = null; ui.draft = null; ui.clean = false; ui.maskId = null; }
     ui.room = room;
     refresh();
   }
@@ -539,11 +735,16 @@
     {key:"clean",label:"Vis ren billedvisning",detail:"Viser billedet uden værktøjer og markeringer."},
     {key:"save",label:"Gem projekt",detail:"Opretter en projektfil med originaler og historik."},
     {key:"export",label:"Eksportér billedkopi",detail:"Åbner valg af format, størrelse og metadata."},
+    {key:"skills",label:"Åbn billedfærdigheder",detail:"Viser de lokale, målestyrede billedfærdigheder."},
+    {key:"auto",label:"Beregn Auto",detail:"Måler billedet før og efter et lokalt Auto-forslag."},
+    {key:"portrait",label:"Åbn portrætstudio",detail:"Åbner portrætredigering og frilægning."},
+    {key:"books",label:"Åbn fotobog og scrapbog",detail:"Går til Bøger og design."},
   ];
   function commandResults(value = "") {
     const normalize = s => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").replace(/[^a-z0-9 ]/g,"");
     const q = normalize(value).trim();
-    const matches = !q ? commands : commands.filter(command=>normalize(command.label).includes(q));
+    const candidates = q ? [...commands,...skillCommands] : commands;
+    const matches = q ? candidates.filter(command=>normalize(command.label + " " + command.detail).includes(q)) : candidates;
     if (!matches.length && /himmel|sky/.test(q)) matches.push(commands[1]);
     if (!matches.length && /skarp|sharp/.test(q)) matches.push(commands[0]);
     $("command-results").innerHTML = matches.map(cmd =>
@@ -588,7 +789,7 @@
     const {signal} = exportController;
     output.textContent = "Behandler billedet …";
     try {
-      const result = await (makeProof ? Engine.proof(image(item),current(),{...options,signal}) : render(item,current(),{...options,signal}));
+      const result = await (makeProof ? Engine.proof(image(item),current(),{...options,signal,objectSources:objectSources(item)}) : render(item,current(),{...options,signal}));
       if (signal.aborted) return;
       const suffix = makeProof ? "-godkendelse.png" : `-redigeret.${{"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[format]}`;
       download(result.blob,`${baseName(item.name)}${suffix}`);
@@ -598,6 +799,8 @@
   }
   function previewSuggestion(suggestion) {
     if (!suggestion || !asset()) return;
+    advanced.cancel();
+    clearSkills();
     ui.maskId = null;
     ui.overlays = true;
     ui.suggestion = {suggestion, strength:suggestion.strength ?? 70,
@@ -609,6 +812,14 @@
   }
   function runCommand(key) {
     closeModal();
+    if (key === "skills" || key.startsWith("skill:")) {
+      ui.suggestion = ui.maskId = null;
+      ui.clean = false;
+      setRoom("ai");
+      $("skill-measure")?.focus({preventScroll:true});
+      if (key.startsWith("skill:")) measureSkill(key.slice(6));
+      return;
+    }
     if (key === "sharp") { ui.sort = "sharp"; ui.trash = false; setRoom("library"); }
     if (key === "sky") {
       if (!asset()) { notify("Importér først et billede."); return; }
@@ -622,7 +833,11 @@
     if (key === "clean") setClean(true);
     if (key === "save") saveProject();
     if (key === "export") openExport();
+    if (key === "auto") {setRoom("ai");advanced.runAuto();}
+    if (key === "portrait") {setRoom("portrait");openPortrait("portrait");}
+    if (key === "books") setRoom("design");
   }
+  const skillCommands = Skills.catalog.map(skill=>({key:`skill:${skill.id}`,label:skill.label,detail:`${skill.detail} Viser et forslag til godkendelse.`}));
   function stringModal(title,label,operation,value="",id="") {
     showModal(title,`<form id="string-form" data-operation="${operation}" data-value="${escape(id)}" class="stack"><label class="field">${label}<input name="name" value="${escape(value)}" maxlength="80" data-autofocus ${operation === "folder" ? "" : "required"}></label><button class="button primary" type="submit">Gem</button></form>`);
   }
@@ -729,10 +944,10 @@
       <p class="subtle">Denne funktion bruger et workflow, du selv har gjort klar i ComfyUI. Se anvisningerne i startguiden. Forbindelsen afprøves ved afsendelse.</p>
       <button class="button primary" type="submit">Se hvad der sendes</button></form>`);
   }
-  function localGeneration() {
+  function localGeneration(mode) {
     const item=asset(), target=project, snapshot=structuredClone(current());
     if (!item) return;
-    window.GlassLocalGeneration.open({item,showModal,closeModal,notify,render:options=>render(item,snapshot,options),
+    window.GlassLocalGeneration.open({item,mode,showModal,closeModal,notify,render:options=>render(item,snapshot,options),
       accept:async (blob,generation)=>{
         if(project!==target || !project.assets.includes(item) || item.deleted) throw Error("Åbn kildebilledets projekt, før resultatet gemmes.");
         const labels={remove:"fjernelse",extend:"udvidelse",replace:"erstatning"};
@@ -744,6 +959,39 @@
         closeModal();activate(result.id,"edit");await persist();
         notify("Genereret version gemt");
       },
+    });
+  }
+  function openPortrait(initialMode) {
+    const selected = asset(), target = project;
+    if (!selected) {notify("Importér et billede til portrætstudiet.");return;}
+    const previous = selected.portrait;
+    const prior = previous?.kind === initialMode && project.assets.find(item=>item.id===previous.sourceId && !item.deleted);
+    const source = prior || selected;
+    const base = structuredClone(prior ? previous.state : current());
+    showModal(initialMode === "background" ? "Fjern baggrund" : "Portrætstudio",'<div id="studio-portrait-host"></div>');
+    $("modal").classList.add("studio-portrait-modal");
+    const session = portraitSession = {};
+    portraitCleanup = window.GlassPortrait.mount($("studio-portrait-host"),{
+      initialMode,
+      load:async()=>{
+        let rendered;
+        try { rendered=await render(source,base,{maxSide:null,format:"image/png"}); }
+        catch(error) {
+          if (!String(error.message).includes("eksportgrænsen")) throw error;
+          rendered=await render(source,base,{maxSide:4096,format:"image/png"});
+        }
+        return {blob:rendered.blob,name:source.name,config:prior ? previous.config : undefined};
+      },
+      apply:async({blob,name,kind,config})=>{
+        if (project!==target || source.deleted || !target.assets.includes(source)) throw Error("Åbn kildens projekt, før resultatet gemmes.");
+        const info=await Engine.inspect(blob);
+        if (project!==target || source.deleted || portraitSession!==session) throw Error("Portrætvinduet eller kilden er ændret.");
+        const portrait=Project.add(target,blob,name,info,{folder:source.folder,sourceId:source.id,
+          portrait:{sourceId:source.id,state:base,config,kind},imported:Date.now()});
+        closeModal();activate(portrait.id,"portrait");await persist();
+        notify("Portrætversionen er gemt i projektet.");
+      },
+      onCancel:closeModal,
     });
   }
   let generationPlan;
@@ -852,6 +1100,23 @@
       if (saved && commit(item,saved.state,`Version · ${saved.name}`)) notify(`Versionen ${saved.name} er aktiv`);
     },
     "preview-suggestion":id=>previewSuggestion(suggestions(asset()).find(suggestion=>suggestion.id===id)),
+    skill:measureSkill,
+    "skill-measure":()=>measureSkill(),
+    "skill-close":()=>{
+      const selected = activeSkill()?.skill.id;
+      clearSkills();
+      redrawSkills(selected ? `skill-card-${selected}` : "skill-measure");
+      scheduleRender();
+    },
+    "skill-apply":()=>{
+      const preview = activeSkill();
+      if (!preview) return;
+      const next = skillState(preview);
+      if (Object.keys(next.changed).length && commit(preview.item,next.state,`Færdighed · ${preview.skill.label}`)) {
+        $(`skill-card-${preview.skill.id}`)?.focus({preventScroll:true});
+        notify("Færdigheden er anvendt.");
+      }
+    },
     "close-preview":()=>{ui.suggestion=null;ui.maskId=null;refresh();},
     "accept-suggestion":()=>{
       if (!ui.suggestion) return;
@@ -906,12 +1171,21 @@
     },
     duplicates:duplicateReport,
     "command-pick":key=>{
-      const cmd=commands.find(command=>command.key===key);if(!cmd)return;
+      const cmd=[...commands,...skillCommands].find(command=>command.key===key);if(!cmd)return;
       $("command-confirmation").innerHTML=`<h3>${cmd.label}</h3><p>${cmd.detail}</p>${action("command-run","Fortsæt","primary",`data-value="${cmd.key}"`)}`;
       $("command-confirmation").querySelector("button")?.focus();
     },
     "command-run":runCommand,
-    generate:localGeneration,
+    generate:()=>localGeneration(),
+    "object-remove":()=>localGeneration("remove"),
+    "portrait-studio":()=>openPortrait("portrait"),
+    "portrait-background":()=>openPortrait("background"),
+    "studio-jump":id=>{
+      if (!["studio-auto","studio-memory","skills-title","studio-objects"].includes(id)) return;
+      const target=$(id);
+      if (target) {target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:"start"});}
+    },
+    "install-app":()=>window.StudioInstall.prompt().catch(error=>notify(errorMessage(error),true)),
     "generate-comfy":generateDialog,
     "stop-import":()=>importController?.abort(),
     "send-generation":generation,
@@ -943,6 +1217,8 @@
   }
   function bind() {
     document.addEventListener("click",event=>{
+      const studioAction=event.target.closest("[data-studio-action]");
+      if (studioAction) {advanced.action(studioAction);return;}
       const operation=event.target.closest("[data-do]");
       if (operation) { handlers[operation.dataset.do]?.(operation.dataset.value);return; }
       const room=event.target.closest("#room-nav [data-room]");
@@ -989,7 +1265,9 @@
     new ResizeObserver(()=>layoutImage()).observe(viewer);
     document.addEventListener("input",event=>{
       const node=event.target;
+      if (node.dataset.studioObject) {advanced.moveObject(node);return;}
       if (node.dataset.slider || node.dataset.number) slide(event);
+      if (node.id==="skill-strength") setSkillStrength(node.value);
       if (node.id==="command-entry") commandResults(node.value);
       if (node.id==="library-search") {
         ui.query=node.value;
@@ -1002,7 +1280,12 @@
     const filters={"library-folder":"folder","library-rating":"rating","library-date":"date","library-place":"place","library-sort":"sort"};
     document.addEventListener("change",event=>{
       const node=event.target;
+      if (advanced.change(node)) return;
       if (node.dataset.slider || node.dataset.number) slide(event);
+      if (node.id==="skills-filter") {
+        skillFilter = node.value;
+        redrawSkills("skills-filter");
+      }
       if (filters[node.id]) {ui[filters[node.id]]=node.type==="checkbox" ? node.checked : node.id==="library-rating" ? Number(node.value) : node.value;renderRoom();}
       if (node.dataset.rating) {
         const photo=project.assets.find(item=>item.id===node.dataset.rating);
@@ -1054,6 +1337,8 @@
     });
     viewer.addEventListener("dragover",event=>{if(event.dataTransfer.types.includes("Files"))event.preventDefault();});
     viewer.addEventListener("drop",event=>{event.preventDefault();importFiles(Array.from(event.dataTransfer.files));});
+    $("modal").addEventListener("close",()=>{if (!$("modal").open) stopPortrait();});
+    document.addEventListener("studio-install",()=>{if (ui.room === "settings") renderRoom();});
     window.addEventListener("pagehide",()=>{if(saveTimer)persist();});
     if ("BroadcastChannel" in window) {
       localChannel=new BroadcastChannel("glassline-autosave-v2");
@@ -1071,6 +1356,8 @@
     $("modal").setAttribute("aria-label",`Handlinger i ${name}`);
     for (const element of document.querySelectorAll("[data-brand-name]")) element.textContent=name;
     bind();
+    const prefs=advanced.prefs();
+    Object.assign(ui,{room:prefs.home,zoom:prefs.zoom,split:prefs.split});
     status("Åbner lokalt projekt …");
     try {
       const saved=await Project.localRead();

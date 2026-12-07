@@ -1,0 +1,147 @@
+.portrait-studio {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  container: portrait-studio / inline-size;
+}
+
+.portrait-tabs, .portrait-views, .portrait-tools, .portrait-view-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.portrait-studio .button {
+  max-inline-size: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.portrait-work {
+  display: grid;
+  grid-template-columns: minmax(0,1.85fr) minmax(230px,1fr);
+  gap: clamp(9px, 2cqi, 18px);
+  align-items: start;
+}
+
+.portrait-view, .portrait-inspector {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-inline-size: 0;
+}
+
+.portrait-picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-block-size: 150px;
+  padding: 6px;
+  isolation: isolate;
+  border: 1px solid var(--neutral-border);
+  border-radius: var(--control-radius);
+  background-color: #222;
+  background-image: repeating-conic-gradient(#2c2c2c 0% 25%, #222 0% 50%);
+  background-size: 16px 16px;
+}
+
+.portrait-picture[data-p-backdrop="light"] { background: #f8f6f2; }
+.portrait-picture[data-p-backdrop="dark"] { background: #131313; }
+
+.portrait-picture canvas {
+  display: block;
+  inline-size: auto;
+  block-size: auto;
+  max-inline-size: 100%;
+  max-block-size: min(52dvh, 515px);
+  outline-offset: -2px;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.portrait-picture > span {
+  position: absolute;
+  inset-block-start: 10px;
+  padding: 3px 6px;
+  border: 1px solid #fff5;
+  border-radius: 4px;
+  background: #131313e6;
+  color: #fff;
+  font: 10px/1.35 var(--mono);
+  pointer-events: none;
+}
+
+.portrait-picture [data-p-original] { inset-inline-start: 10px; }
+.portrait-picture [data-p-edited] { inset-inline-end: 10px; }
+
+.portrait-view-controls label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  min-inline-size: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.portrait-split input { inline-size: 88px; max-inline-size: 100%; }
+.portrait-view-controls select { max-inline-size: 100%; }
+.portrait-studio .portrait-keyboard { margin: 0; }
+
+.portrait-inspector {
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  background: var(--panel-face);
+}
+
+.portrait-inspector [data-p-panel] { display: grid; gap: 9px; }
+.portrait-inspector h3 { margin: 0; font: 680 15px/1.25 var(--sans); }
+.portrait-studio p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+
+.portrait-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.portrait-tools [data-p-tool="keep"], .portrait-tools [data-p-tool="restore"] { border-inline-start: 2px solid #63b097; }
+.portrait-tools [data-p-tool="background"], .portrait-tools [data-p-tool="erase"] { border-inline-start: 2px solid #c17870; }
+
+.portrait-control {
+  display: grid;
+  grid-template-columns: minmax(54px,auto) minmax(0,1fr) minmax(36px,auto);
+  align-items: center;
+  column-gap: 7px;
+  min-inline-size: 0;
+  min-block-size: 30px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.portrait-control input { inline-size: 100%; }
+.portrait-control output { color: var(--text); font: 11px/1.2 var(--mono); text-align: end; white-space: nowrap; }
+.portrait-field { display: grid; gap: 5px; }
+.portrait-field select { inline-size: 100%; }
+.portrait-toggle { display: flex; align-items: center; gap: 3px; }
+
+.portrait-studio .portrait-reading {
+  padding: 6px 7px;
+  color: var(--text);
+  border-radius: var(--control-radius);
+  border: 1px solid var(--soft-line);
+  background: var(--input);
+  font: 11px/1.45 var(--mono);
+}
+
+.portrait-studio .portrait-status {
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--soft-line);
+}
+
+.portrait-status[data-tone="error"] { color: var(--error); }
+
+@container portrait-studio (max-width: 555px) {
+  .portrait-work { grid-template-columns: minmax(0,1fr); }
+  .portrait-picture canvas { max-block-size: min(47dvh, 430px); }
+}
+
+@media (pointer: coarse) {
+  .portrait-studio .button, .portrait-studio select, .portrait-toggle, .portrait-control { min-block-size: 44px; }
+}

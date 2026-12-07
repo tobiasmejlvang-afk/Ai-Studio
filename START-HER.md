@@ -1,4 +1,4 @@
-# Bisse’s Ai Studio 1.4
+# Bisse’s Ai Studio 1.6
 
 Dansk billedstudio med lokal redigering og Grafit / Rav-identitet. Navn, version og kameralogoer er samlet i `brand.js`.
 
@@ -6,10 +6,12 @@ Dansk billedstudio med lokal redigering og Grafit / Rav-identitet. Navn, version
 
 1. Udpak ZIP-filen og åbn **Start-Bisses-Ai-Studio.cmd** på Windows. Startprogrammet bruger Node.js 20 eller nyere og kan også finde den Node-installation, Codex leverer på denne pc.
 2. Åbn [Bisse’s Ai Studio lokalt](http://127.0.0.1:47612/), hvis fanen ikke åbner selv. Lad servervinduet stå åbent, mens du arbejder. Den tilsvarende terminalkommando er `node server.cjs`. Luk servervinduet fra en ældre Glassline-version, hvis det bruger porten.
-3. Vælg **Importér** eller prøv det syntetiske demobillede Nordkysten fra `assets/coast.jpg`. Åbn **AI-studie** for at se målingerne. Når analysen finder et muligt forbedringspunkt, kan du åbne **Se forslag**, justere styrken og vælge **Anvend** eller **Afvis**.
+3. Vælg **Importér** eller redigér demofotoet Nordkysten. Åbn AI-studie eller **Se forslag** i inspektøren. Justér styrken, sammenlign, og vælg **Anvend** eller **Afvis**.
 4. Vælg **Gem projekt** for en flytbar projektfil med endelsen `.bisse`. **Åbn projekt** læser samme fil med originaler, masker, historik, versioner og indstillinger. Vælg **Eksportér** for en færdig billedkopi eller et separat godkendelsesark.
 
-På denne Windows-pc genbruger startprogrammet Nodes og Pythons Codex-installationer, hvis de er tilgængelige. Kør installationsprogrammerne i GitHub-udgaven for at hente MI-GAN-vægte og Windows x64-pakker til Python 3.12. En anden pc skal have Node.js 20 eller nyere og en 64-bit Python 3.12. Sæt `GLASSLINE_PYTHON` til den Python, der skal køre komponenterne, hvis den ligger et andet sted. Ved manglende pakker kan du køre `Installer-billeddekodere.ps1` og `Installer-lokal-model.cmd`. Installerne kan hente pakker, hvis nødvendigt.
+På denne Windows-pc genbruger startprogrammet Nodes og Pythons Codex-installationer, hvis de er tilgængelige. Arkivet indeholder MI-GAN-vægte og de afprøvede Windows x64-pakker til Python 3.12. En anden pc skal have Node.js 20 eller nyere og en 64-bit Python 3.12. Sæt `GLASSLINE_PYTHON` til den Python, der skal køre komponenterne, hvis den ligger et andet sted. Ved manglende pakker kan du køre `Installer-billeddekodere.ps1` og `Installer-lokal-model.cmd`. Installerne kan hente pakker, hvis nødvendigt.
+
+På Windows x64 bruger de lokale dekodere og modellen også Microsoft Visual C++ Redistributable x64. Startprogrammet gør de installerede runtimefiler tilgængelige for appens Python-pakker. Hvis komponenten mangler, installeres den fra Microsofts officielle downloadside. [Microsofts vejledning](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)
 
 Brug samme browserprofil og samme adresse som i Glassline for at fortsætte fra det lokale autosave. **Åbn projekt** tager både `.bisse` og Glasslines `.glassline`-filer. Et eventuelt autosave fra Glassline 1.0 importeres, hvis lageret er tomt.
 
@@ -18,6 +20,25 @@ Brug samme browserprofil og samme adresse som i Glassline for at fortsætte fra 
 Vælg **Indstillinger → Udseende** for Grafit / Rav, Perlemor og kameralogoerne Stål, Guld og Neon. Stål er standard. På kompakte skærme vises appikonet i topbjælken. Valgene gemmes i projektet.
 
 I **Redigering → Toner** kan du dreje eksponeringsskiven eller bruge skyderen og talfeltet. Med skiven i fokus justerer piletasterne med 0,05 EV, Page Up og Page Down med 0,5 EV, og Home og End vælger skalaens yderpunkter. De bruger alle den fælles redigeringshistorik.
+
+## Billedfærdigheder
+
+Åbn **AI-studie → Billedfærdigheder** og vælg en kategori. Studiet måler den aktuelle redigering lokalt, viser hvorfor en færdighed foreslår en ændring og giver adgang til styrke og før/efter. **Før færdighed** er den aktuelle redigering før forslaget. **Anvend** skriver ét trin til historikken. Søg efter en færdighed med **Ctrl+K** for at åbne dens forslag.
+
+Lys og toner omfatter lysbalance, højlysdæmpning, skygger og tonekontrast. Farvefærdighederne omfatter neutralisering af farvestik og tilpasning af mætning. Du kan også dæmpe fin støj, fremhæve kanter, rette en mulig vandret linje og afprøve tre kreative udtryk. Vurder især kontrollerne for farvestik og vandrette linjer i forhåndsvisningen.
+
+Brug **Mål billedet** til at opdatere tonefordeling, kanalvis klipning, kantmåling, farveintensitet og støj. Støjmålingen er et estimat ud fra jævne områder i en nedskaleret arbejdskopi. Komprimering og tekstur kan påvirke målingen.
+
+## Auto, hukommelse og portræt
+
+- **AI-studie → Auto** måler den aktuelle redigering, afprøver et forslag og kontrollerer det faktiske resultat. Standardvalget viser forslag og begrundelser inden **Anvend**. Indstillinger indeholder direkte anvendelse for målte forbedringer uden advarsler.
+- **Intelligent hukommelse** er frivillig. Slå den til for projektet og vælg, hvilke rettelsestrin den skal lære af. Forslag bruger flere lignende billeder, når der er tilstrækkelig enighed mellem dine tidligere valg. Eksempler, vægt og anvendelse i Auto kan ændres under Indstillinger.
+- **Portræt** har portrætjusteringer for et valgt område og frilægning med motiv- og baggrundsmærker. **Tilføj et objekt** placerer et billede som et flytbart lag. **Fjern objekt** åbner den lokale MI-GAN-model.
+- **Bøger** opretter fotobøger og scrapbøger med sideopsætning, placering og tekst. Kontrollér det valgte sideformat og eksportvalg før print.
+
+## Installér webappen
+
+Åbn [appen på GitHub Pages](https://tobiasmejlvang-afk.github.io/Ai-Studio/) på en anden enhed. Brug browserens installationsmenu. På iPhone og iPad åbner du **Del → Føj til hjemmeskærm**. Offlinebrug kræver en gennemført første indlæsning. Native dekodere og den lokale MI-GAN-model bruger Windows-pakken.
 
 ## Tablet på dit netværk
 
@@ -45,7 +66,7 @@ Studiet viser, hvad den lokale server modtager, før du vælger **Kør lokal mod
 
 ## Design og batch
 
-Brug Design til plakater og bogsider med redigerbare tekst-, foto- og formlag. Prøveark er billeder til godkendelse. PDF er en almindelig RGB-PDF, og sideeksport i 300 ppi med valgfri beskæringskant er et sRGB-output til videre trykforberedelse. PDF/X, CMYK-profil og trykkerivalidering er ikke implementeret.
+Brug **Bøger** til fotobøger, scrapbøger og plakater med redigerbare tekst-, foto- og formlag. Prøveark er billeder til godkendelse. Bogen kan eksporteres som en flersidet RGB-PDF, en 300 ppi RGB-PDF med side- og bleedmål, en enkelt PNG-side eller et ZIP-arkiv med PNG-sider. Aftal farveprofil og filstandard med trykkeriet. PDF/X og CMYK er ikke implementeret.
 
 Batch viser fælles valgte justeringer, pr.-billede-beregninger og afvigere før eksport. Den lokale kø gemmer færdige trin mellem pauser og afbrydelser. Download af en færdig kø samler unikke filnavne i en ZIP. Gem projektfil og færdig ZIP som separate filer, hvis du vil flytte hele arbejdet til en anden computer.
 
@@ -53,5 +74,6 @@ Batch viser fælles valgte justeringer, pr.-billede-beregninger og afvigere før
 
 - `index.html`, `styles.css`, `studio.css`, `rooms.css`, `graphite.css` og `brand.js` definerer brugerfladen og identiteten.
 - `app.js`, `project.js`, `rooms.js`, `pixels.js`, `engine.js` og `worker.js` håndterer arbejdsrum, lager, kø og billeder.
-- [Komponentoversigten](quality/Komponenter.md) beskriver kontrollerne på Lysbordet.
+- [Teststatus for 1.6](quality/1.6/Teststatus.md) beskriver de afprøvede arbejdsgange.
+- `quality/1.3/` indeholder teststatus, fotokilder og ens nærudsnit fra 1.2 og 1.3. Materialet fra de tidligere versioner ligger i `quality/1.2/` og `quality/1.1/`.
 - `node --test tests/engine.test.cjs` kører pixeltestene. `node tests/native-local-browser.cjs` kontrollerer de nye funktioner i appen. Browsertestene bruger Playwright, Microsoft Edge og en kørende studioserver. Sæt `GLASSLINE_PLAYWRIGHT` til modulstien, hvis Playwright ikke er installeret som et lokalt modul.

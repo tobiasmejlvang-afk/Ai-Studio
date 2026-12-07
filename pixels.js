@@ -156,30 +156,134 @@
     return list;
   }
 
+  function percentile(histogram, count, fraction) {
+    const target = Math.max(1, Math.ceil(count * fraction));
+    let cumulative = 0;
+    for (let bin = 0; bin < histogram.length; bin++) {
+      cumulative += histogram[bin];
+      if (cumulative >= target) return bin;
+    }
+    return histogram.length - 1;
+  }
+
+  function toneRange(histogram, count) {
+    const p01 = percentile(histogram, count, .01) / 255;
+    const p99 = percentile(histogram, count, .99) / 255;
+    return { p01, p99, shadowHeadroom: p01, highlightHeadroom: 1 - p99 };
+  }
+
+  function toneQuality(histogram, channelHistograms, count) {
+    if (!count) return { tone: null, channels: null };
+    const range = toneRange(histogram, count);
+    const p05 = percentile(histogram, count, .05) / 255;
+    const p95 = percentile(histogram, count, .95) / 255;
+    const tone = {
+      ...range, p05, p95, spread: p95 - p05,
+      p25: percentile(histogram, count, .25) / 255,
+      p50: percentile(histogram, count, .50) / 255,
+      p75: percentile(histogram, count, .75) / 255,
+      nearBlack:histogram.subarray(0,8).reduce((sum,value)=>sum+value,0) / count,
+      nearWhite:histogram.subarray(248).reduce((sum,value)=>sum+value,0) / count,
+    };
+    const channels = Object.fromEntries(['red', 'green', 'blue'].map((name, index) => {
+      const histogram = channelHistograms[index];
+      const lowClip = (histogram[0] + histogram[1] + histogram[2]) / count;
+      const highClip = (histogram[253] + histogram[254] + histogram[255]) / count;
+      return [name, { ...toneRange(histogram, count), lowClip, highClip }];
+    }));
+    return { tone, channels };
+  }
+
+  // Estimate high-frequency luminance residue from 2×2 diagonal differences inside
+  // nearly opaque, evenly lit patches. Downsampling and compression affect the result.
+  function patchQuality(data, gray, width, height) {
+    const bins = new Uint32Array(257);
+    const samplesPerPatch = 16, residuals = new Float32Array(samplesPerPatch);
+    let opaque = 0, textured = 0, flat = 0;
+    for (let y = 0; y + 8 <= height; y += 8) {
+      for (let x = 0; x + 8 <= width; x += 8) {
+        let means = 0, squareMeans = 0, minMean = 1, maxMean = 0;
+        let diagonal = 0, squareDiagonal = 0, sample = 0;
+        for (let py = y; py < y + 8; py += 2) {
+          for (let px = x; px < x + 8; px += 2) {
+            const i = py * width + px, j = i + width;
+            if (data[i * 4 + 3] < 240 || data[i * 4 + 7] < 240 || data[j * 4 + 3] < 240 || data[j * 4 + 7] < 240) continue;
+            const a = gray[i], b = gray[i + 1], c = gray[j], d = gray[j + 1];
+            const mean = (a + b + c + d) / 4;
+            const high = ((a - b) - (c - d)) / 2;
+            means += mean; squareMeans += mean * mean;
+            minMean = Math.min(minMean, mean); maxMean = Math.max(maxMean, mean);
+            diagonal += high; squareDiagonal += high * high;
+            residuals[sample++] = Math.abs(high);
+          }
+        }
+        if (sample !== samplesPerPatch) continue;
+        opaque++;
+        const average = means / sample;
+        const deviation = Math.sqrt(Math.max(0, squareMeans / sample - average ** 2));
+        const diagonalRms = Math.sqrt(squareDiagonal / sample);
+        textured += +(deviation > .034 || diagonalRms > .075);
+        if (deviation > .052 || maxMean - minMean > .20 || minMean < .035 || maxMean > .965 ||
+            Math.abs(diagonal / sample) > Math.max(.010, diagonalRms * .55)) continue;
+        flat++;
+        for (const residual of residuals) bins[Math.min(256, Math.round(residual * 1024))]++;
+      }
+    }
+    const samples = flat * samplesPerPatch;
+    const coverage = flat * 64 / Math.max(1, width * height);
+    const estimate = samples >= 64 ? percentile(bins, samples, .5) / (1024 * .67448975) : null;
+    const sigma = estimate !== null && estimate < .15 ? estimate : null;
+    const confidence = sigma === null ? 0 : .85 * clamp(samples / 768) * Math.sqrt(coverage);
+    return {
+      noise: { sigma, coverage, confidence, samples },
+      textureCoverage: textured / Math.max(1, opaque),
+    };
+  }
+
   function analyze(data, width, height) {
     const hist = Array(64).fill(0), rgbHist = [hist.slice(), hist.slice(), hist.slice()];
+    const toneBins = new Uint32Array(256);
+    const channelBins = Array.from({ length: 3 }, () => new Uint32Array(256));
     const gray = new Float32Array(width * height);
-    let count = 0, highlights = 0, shadows = 0, total = 0, squares = 0;
-    let red = 0, green = 0, blue = 0, samples = 0, edges = 0, edgeCount = 0;
+    const zones = Array.from({length:9},(_,i)=>({x:i%3,y:Math.floor(i/3),pixels:0,visible:0,luma:0,high:0,low:0}));
+    const groupX = Uint8Array.from({length:width},(_,x)=>Math.floor(x*3/width));
+    const groupY = Uint8Array.from({length:height},(_,y)=>Math.floor(y*3/height)*3);
+    let count = 0, opaque = 0, highlights = 0, shadows = 0, total = 0, squares = 0;
+    let red = 0, green = 0, blue = 0, samples = 0, chroma = 0, edges = 0, edgeCount = 0, strongEdges = 0;
     const channelClipping = { red: 0, green: 0, blue: 0 };
     for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
       const r = data[p], g = data[p + 1], b = data[p + 2], alpha = data[p + 3];
       const luma = luminance(r, g, b);
       gray[i] = luma;
+      const zone = zones[groupY[Math.floor(i/width)] + groupX[i%width]];
+      zone.pixels++;
       if (alpha < 16) continue;
       count++;
+      const peak = Math.max(r, g, b);
+      const colorRange = peak - Math.min(r, g, b);
+      chroma += colorRange;
+      const lumaLevel = Math.round(luma * 255);
+      zone.visible++;
+      zone.luma += luma;
+      zone.high += +(peak >= 253);
+      zone.low += +(lumaLevel < 8);
+      opaque += +(alpha >= 240);
+      toneBins[lumaLevel]++;
+      channelBins[0][r]++;
+      channelBins[1][g]++;
+      channelBins[2][b]++;
       hist[Math.min(63, Math.floor(luma * 64))]++;
       rgbHist[0][r >> 2]++;
       rgbHist[1][g >> 2]++;
       rgbHist[2][b >> 2]++;
       total += luma;
       squares += luma * luma;
-      highlights += +(Math.max(r, g, b) >= 253);
+      highlights += +(peak >= 253);
       shadows += +(luma <= .038);
       channelClipping.red += +(r >= 253);
       channelClipping.green += +(g >= 253);
       channelClipping.blue += +(b >= 253);
-      if (luma > .23 && luma < .79 && Math.max(r, g, b) - Math.min(r, g, b) < 70) {
+      if (luma > .23 && luma < .79 && colorRange < 70) {
         red += r; green += g; blue += b; samples++;
       }
     }
@@ -189,6 +293,7 @@
         if (data[i * 4 + 3] < 220 || data[(i - 1) * 4 + 3] < 220 || data[(i + 1) * 4 + 3] < 220 ||
             data[(i - width) * 4 + 3] < 220 || data[(i + width) * 4 + 3] < 220) continue;
         edges += Math.abs(4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - width] - gray[i + width]);
+        strongEdges += +(Math.abs(gray[i + 1] - gray[i - 1]) + Math.abs(gray[i + width] - gray[i - width]) > .12);
         edgeCount++;
       }
     }
@@ -196,8 +301,32 @@
     const luma = total / denominator;
     const { coverage, highlights: skyHighlights, confidence } = skyGrid(data, width, height);
     const dominant = Math.max(1, samples);
+    const { noise, textureCoverage } = patchQuality(data, gray, width, height);
+    const edgeDensity = strongEdges / (edgeCount || 1);
+    const neutralCoverage = samples / denominator;
+    const cells = zones.map(zone=>({
+      x:zone.x, y:zone.y, pixels:zone.visible, coverage:zone.visible/Math.max(1,zone.pixels),
+      mean:zone.visible ? zone.luma/zone.visible : null,
+      highlightClip:zone.visible ? zone.high/zone.visible : null,
+      shadowClip:zone.visible ? zone.low/zone.visible : null,
+    }));
+    const knownMeans = cells.filter(cell=>cell.coverage >= .55 && cell.pixels >= 9).map(cell=>cell.mean);
+    const quality = {
+      ...toneQuality(toneBins, channelBins, count), noise,
+      regions:{rows:3,columns:3,cells,range:knownMeans.length >= 2 ? Math.max(...knownMeans)-Math.min(...knownMeans) : null},
+      color: {
+        meanChroma: count ? chroma / (255 * count) : null,
+        neutralCoverage, neutralSamples: samples,
+        confidence: clamp(samples / 192) * clamp(neutralCoverage / .35),
+      },
+      detail: {
+        edgeDensity, textureCoverage,
+        confidence: clamp(strongEdges / 160) * clamp(edgeDensity / .022) * clamp(textureCoverage / .12),
+      },
+      sampling: { width, height, visiblePixels: count, opaquePixels: opaque, coverage: count / Math.max(1, gray.length) },
+    };
     const metrics = {
-      hist, rgbHist, channelClipping,
+      hist, rgbHist, channelClipping, quality,
       luma, contrast: Math.sqrt(Math.max(0, squares / denominator - luma * luma)),
       highlights: highlights / denominator, shadows: shadows / denominator,
       sharpness: Math.min(100, Math.sqrt(edges / (edgeCount || 1)) * 296),

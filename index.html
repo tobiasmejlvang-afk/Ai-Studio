@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#141619">
+  <meta name="theme-color" content="#252626">
   <meta name="color-scheme" content="dark light">
-  <title>Bisse’s Ai Studio 1.4 · Billedstudio</title>
+  <title>Bisse’s Ai Studio 1.6 · Billedstudio</title>
   <meta name="application-name" content="Bisse’s Ai Studio">
   <link rel="icon" href="assets/bisse/appikon.svg" type="image/svg+xml">
   <link rel="icon" href="assets/bisse/appikon-32.png" type="image/png" sizes="32x32">
@@ -14,6 +14,10 @@
   <link rel="stylesheet" href="rooms.css">
   <link rel="stylesheet" href="studio.css">
   <link rel="stylesheet" href="graphite.css">
+  <link rel="stylesheet" href="skills.css">
+  <link rel="stylesheet" href="advanced.css">
+  <link rel="stylesheet" href="portrait.css">
+  <link rel="manifest" href="manifest.webmanifest">
   <script defer src="brand.js"></script>
   <script defer src="pixels.js"></script>
   <script defer src="engine.js"></script>
@@ -21,6 +25,12 @@
   <script defer src="native.js"></script>
   <script defer src="local-generation.js"></script>
   <script defer src="rooms.js"></script>
+  <script defer src="skills.js"></script>
+  <script defer src="auto-analysis.js"></script>
+  <script defer src="intelligence.js"></script>
+  <script defer src="studio-tools.js"></script>
+  <script defer src="portrait.js"></script>
+  <script defer src="install.js"></script>
   <script defer src="app.js"></script>
   <script type="module" src="exposure-dial.js"></script>
 </head>
@@ -137,7 +147,8 @@
         <button type="button" data-room="library"><svg class="icon"><use href="#i-library"/></svg>Bibliotek</button>
         <button type="button" data-room="edit" aria-current="page"><svg class="icon"><use href="#i-edit"/></svg>Redigering</button>
         <button type="button" data-room="ai"><svg class="icon"><use href="#i-ai"/></svg>AI-studie</button>
-        <button type="button" data-room="design"><svg class="icon"><use href="#i-design"/></svg>Design</button>
+        <button type="button" data-room="portrait"><svg class="icon"><use href="#i-focus"/></svg>Portræt</button>
+        <button type="button" data-room="design" aria-label="Bøger og design"><svg class="icon"><use href="#i-design"/></svg>Bøger</button>
         <button type="button" data-room="batch"><svg class="icon"><use href="#i-batch"/></svg>Batch</button>
         <button type="button" data-room="settings"><svg class="icon"><use href="#i-settings"/></svg>Indstillinger</button>
       </nav>
@@ -195,9 +206,9 @@
                 <img id="image-overlay" class="viewer-image image-overlay" alt="" draggable="false" hidden>
                 <canvas id="brush-surface" aria-label="Tegn på masken" hidden></canvas>
                 <div id="split-line" class="split-line" aria-hidden="true" hidden><span>‹ ›</span></div>
-                <div id="viewer-labels" class="viewer-labels" hidden><span>Original</span><span>Redigeret</span></div>
                 <input type="range" id="split-range" class="split-range" min="0" max="100" value="50" aria-label="Skillelinje mellem original og redigeret" hidden>
               </div>
+              <div id="viewer-labels" class="viewer-labels" hidden><span id="viewer-before-label">Original</span><span id="viewer-after-label">Redigeret</span></div>
             </div>
             <section class="film-deck" aria-label="Filmstrimmel">
               <header class="film-heading"><svg class="icon"><use href="#i-frame"/></svg><h2>Filmstrimmel</h2></header>

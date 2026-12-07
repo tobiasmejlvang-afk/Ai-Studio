@@ -1,17 +1,5 @@
-# Billedkredit og tredjepartslicenser
+# Tredjepartskomponenter
 
-- Kamera-logoer, appikon og de oprindelige værktøjsikoner stammer fra
-  det medfølgende Bisse's Ai Studio-identitetsmateriale.
-- `assets/coast.jpg` er det oprindelige syntetiske demobillede Nordkysten.
-  Den tegnede kystscene findes også i `assets/nordkysten-demo.svg`.
-- Testgeneratoren `tests/make-native-fixtures.py` laver syntetiske
-  testbilleder. Fotos brugt til særskilt visuel kvalitetssikring indgår ikke i
-  dette kildetræ.
-- Inter er udgivet under SIL Open Font License 1.1.
-  [Licenstekst](assets/bisse/Inter-LICENSE.txt).
-- MI-GAN og de tilhørende vægte er udgivet under MIT.
-  [Modelprojekt](https://github.com/Picsart-AI-Research/MI-GAN) ·
-  [Modellicens](local-model/LICENSE-MI-GAN.txt) ·
-  [Vægtlicens](local-model/LICENSE-MI-GAN-WEIGHTS.txt).
-- Installationsprogrammerne henter de angivne Python-afhængigheder og den
-  fastlåste ONNX-fil. Installerede pakker medfølger deres egne licenser.
+Python-pakker og MI-GAN-vægte har licenstekster i de tilsvarende mapper. Kilder og byggeopskrifter til de medfølgende runtime-komponenter findes i det separate kildebilag under GitHub Release v1.4. [Kildebilag på GitHub](https://github.com/tobiasmejlvang-afk/Ai-Studio/releases/tag/v1.4)
+
+Microsoft Visual C++ Redistributable x64 installeres fra Microsoft. Startprogrammet bruger den runtime, der er installeret på computeren. [Microsofts vejledning](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)

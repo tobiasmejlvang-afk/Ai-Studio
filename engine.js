@@ -228,6 +228,31 @@
     return output;
   }
 
+  async function drawObjects(output, layers, sources) {
+    if (!Array.isArray(layers) || !Array.isArray(sources) || !layers.length) return;
+    const sourceById = new Map(sources.filter(source=>source?.blob instanceof Blob).map(source=>[source.id,source.blob]));
+    const ctx = context(output);
+    for (const layer of layers.slice(0,6)) {
+      const source = sourceById.get(layer?.id);
+      if (!source || source.size > 6_000_000) continue;
+      const header = new DataView(await source.slice(0,24).arrayBuffer());
+      if (header.byteLength < 24 || header.getUint32(0) !== 0x89504e47 ||
+          header.getUint32(16) > 1200 || header.getUint32(20) > 1200) continue;
+      const object = await bitmap(source);
+      ctx.save();
+      try {
+        const value = (key,fallback,min,max) => Number.isFinite(layer[key]) ? clamp(layer[key],min,max) : fallback;
+        const width = output.width * value("scale",30,3,120) / 100;
+        const height = width * object.height / object.width;
+        ctx.imageSmoothingQuality = "high";
+        ctx.globalAlpha = value("opacity",100,1,100) / 100;
+        ctx.translate(output.width*value("x",50,0,100)/100,output.height*value("y",50,0,100)/100);
+        ctx.rotate(value("rotate",0,-180,180)*Math.PI/180);
+        ctx.drawImage(object,-width/2,-height/2,width,height);
+      } finally {ctx.restore();object.close();}
+    }
+  }
+
   async function renderSurface(blob, state, options) {
     const image = await bitmap(blob);
     try {
@@ -250,7 +275,9 @@
         const edited = Pixels.adjust(rgba.data, sourceW, sourceH, state, overlayMode);
         if (rgba.data !== edited) ctx.putImageData(new ImageData(edited, sourceW, sourceH), 0, 0);
       }
-      return cropSurface(surface, crop, Number(state.rotate) || 0, Number(state.perspective) || 0, width, height, flat || (format === 'image/jpeg' ? '#ffffff' : null));
+      const output = cropSurface(surface, crop, Number(state.rotate) || 0, Number(state.perspective) || 0, width, height, flat || (format === 'image/jpeg' ? '#ffffff' : null));
+      if (!original) await drawObjects(output,state.objects,options.objectSources);
+      return output;
     } finally { image.close(); }
   }
 
@@ -276,7 +303,7 @@
     const maxSide = options.maxSide || 1280;
     const flat = '#242729';
     const original = await renderSurface(blob, state, { maxSide, original: true, flat });
-    const adjusted = await renderSurface(blob, state, { maxSide, flat });
+    const adjusted = await renderSurface(blob, state, { maxSide, flat,objectSources:options.objectSources });
     const gap = 2, header = Math.max(34, Math.round(original.width * .057));
     const output = canvas(original.width * 2 + gap, original.height + header);
     const ctx = context(output);

@@ -1,34 +1,18 @@
-# Bisse’s Ai Studio
+# Bisse’s Ai Studio 1.6
 
-Et lokalt billedstudie til Windows med dansk brugerflade. Importér et foto,
-redigér på Lysbordet, og gem projektet eller eksportér en kopi. Originalen
-bevares separat fra dine ændringer.
+Et dansk billedstudio med lokale billedværktøjer, intelligent Auto, frivillig stilhukommelse, portrætter, objektlag, fotobøger, scrapbøger og batch.
 
-Studiet åbner første gang med den syntetiske kystscene Nordkysten, som
-browseren rasteriserer fra en SVG. Vælg kameralogoet Stål eller Guld i
-indstillingerne.
+## Brug eller installér webappen
 
-## Start på Windows
+Åbn [Bisse’s Ai Studio på GitHub Pages](https://tobiasmejlvang-afk.github.io/Ai-Studio/). Vælg **Indstillinger → Installér appen** eller browserens installationsmenu. På iPhone og iPad vælger du **Del → Føj til hjemmeskærm**.
 
-1. Hent kildekoden, og pak den ud i en almindelig mappe.
-2. Installér Node.js 20 eller nyere. Kør **Start-Bisses-Ai-Studio.cmd**.
-3. Brug **Installer-billeddekodere.ps1** til RAW og HEIF. Brug
-   **Installer-lokal-model.cmd** til lokal generativ redigering med MI-GAN.
-   Begge installere bruger Python 3.12 på Windows. Installationen henter
-   afhængigheder og model. Billedbehandlingen kan derefter køre lokalt.
+Webværktøjerne klargøres til offlinebrug efter første besøg. Billeder og projekter lagres i den aktuelle browser. Hent en `.bisse`-projektfil for at flytte arbejdet til en anden enhed.
 
-Se [den fulde startvejledning](START-HER.md) og
-[formatoversigten](quality/RAW-OG-HEIF.md).
+## Vælg de lokale værktøjer
 
-## Tests
+- **AI-studie → Auto** måler billedet før og efter et forslag. I Indstillinger kan du vælge direkte anvendelse af målte forbedringer, når kontrollen ikke finder advarsler.
+- **Intelligent hukommelse** sammenligner dine gemte stilvalg fra lignende billeder. Du vælger, hvilke trin der skal huskes, og kan ændre eller fjerne hvert valg.
+- **Portræt** giver lokale justeringer på markerede områder og frilægning med motiv- og baggrundsmærker. Åbn **Tilføj et objekt** for at placere et billede som et redigerbart lag.
+- **Bøger** opretter fotobøger og scrapbøger med sideformater, billedplacering og tekst. Afstem farverum og leveringsformat med dit trykkeri.
 
-Kør `node --test tests/engine.test.cjs` for billedmotorens enhedstests.
-Til browsertestene skal appen køre lokalt. Kør
-`npm install --no-save --package-lock=false playwright`, og brug
-`node tests/studio-browser.cjs`.
-Test af RAW, HEIF og lokal generering kræver de respektive installere. Se
-[modelvejledningen](local-model/README.md) for værktøjerne til den lokale model.
-
-[Billedkredit og tredjepartslicenser](TREDJEPART.md).
-
-[Teststatus for 1.4](quality/Teststatus-1.4.md).
+Den lokale Windows-pakke giver RAW, HEIF og MI-GAN til objektfjernelse og generativ redigering. Se [Windows-pakkerne](https://github.com/tobiasmejlvang-afk/Ai-Studio/releases).

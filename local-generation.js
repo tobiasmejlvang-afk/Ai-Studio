@@ -38,7 +38,7 @@
   }
   function renderForm(current) {
     const model=current.model;
-    const actionOptions=(model.modes||Object.keys(labels)).map(mode=>`<option value="${mode}">${labels[mode]}</option>`).join("");
+    const actionOptions=(model.modes||Object.keys(labels)).map(mode=>`<option value="${mode}" ${mode===current.ui.mode?"selected":""}>${labels[mode]}</option>`).join("");
     current.ui.showModal("Generativ redigering",`<form id="local-generation-form" class="stack local-generation">
       <div class="local-model-badge"><span aria-hidden="true"></span>${safe(model.engine||"Lokal model")} · ${safe(model.device||"Værtscomputer")}</div>
       <label class="field">Handling<select name="mode" data-autofocus>${actionOptions}</select></label>
@@ -340,6 +340,10 @@
     } finally {current.running=false;}
   }
   async function open(ui) {
+    if(location.hostname.endsWith(".github.io")) {
+      ui.showModal("Lokal objektredigering",'<p>Fjernelse, udvidelse og erstatning med MI-GAN kører i den lokale Windows-pakke.</p><p><a href="https://github.com/tobiasmejlvang-afk/Ai-Studio/releases">Åbn Windows-pakker på GitHub</a></p>');
+      return;
+    }
     if(editor) await cleanup(editor);
     const current={ui,urls:[],abort:new AbortController()};
     editor=current;

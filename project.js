@@ -49,11 +49,16 @@
     const data = [];
     const manifest = {
       ...project, schema,
-      assets: project.assets.map(({blob, decoded, ...asset}) => {
+      assets: project.assets.map(({blob, decoded, objectSources, ...asset}) => {
         const describe = part => ({length:part.size,type:part.type});
         data.push(blob);
         if (decoded) data.push(decoded);
-        return {...asset, original:describe(blob), ...(decoded ? {derivative:describe(decoded)} : {})};
+        const objectFiles = (objectSources || []).map(({id,blob:object})=>{
+          data.push(object);
+          return {id,...describe(object)};
+        });
+        return {...asset, original:describe(blob), ...(decoded ? {derivative:describe(decoded)} : {}),
+          ...(objectFiles.length ? {objectFiles} : {})};
       }),
     };
     const json = new TextEncoder().encode(JSON.stringify(manifest));
@@ -72,16 +77,16 @@
     catch { throw invalid(); }
     if (![1,schema].includes(manifest?.schema) || !Array.isArray(manifest.assets) || typeof manifest.id !== "string") throw invalid();
     let offset = 12 + size;
-    function readPart(part, allowed) {
+    function readPart(part, allowed, limit = Infinity) {
       if (!allowed.includes(part?.type) || !Number.isSafeInteger(part?.length) || part.length < 1 ||
-          offset + part.length > file.size) throw invalid();
+          part.length > limit || offset + part.length > file.size) throw invalid();
       const blob = file.slice(offset,offset+part.length,part.type);
       offset += part.length;
       return blob;
     }
     const ids = new Set();
     const assets = manifest.assets.map(asset => {
-      const {original, derivative, ...fields} = asset || {};
+      const {original, derivative, objectFiles = [], ...fields} = asset || {};
       if (typeof fields.id !== "string" || ids.has(fields.id) || typeof fields.name !== "string" ||
           !Array.isArray(fields.history) || !fields.history.length ||
           !fields.history.every(entry => entry && typeof entry.label === "string" && entry.state && typeof entry.state === "object") ||
@@ -93,7 +98,15 @@
       ids.add(fields.id);
       const blob = readPart(original,native ? ["application/octet-stream","image/heif","image/heic","image/x-raw"] : types);
       const decoded = derivative ? readPart(derivative,["image/png"]) : undefined;
-      return {...fields, blob, ...(decoded ? {decoded} : {})};
+      if (!Array.isArray(objectFiles) || objectFiles.length > 48) throw invalid();
+      const objectIds = new Set();
+      const objectSources = objectFiles.map(descriptor=>{
+        const id = descriptor?.id;
+        if (typeof id !== "string" || !id || id.length > 90 || objectIds.has(id)) throw invalid();
+        objectIds.add(id);
+        return {id,blob:readPart(descriptor,["image/png"],6_000_000)};
+      });
+      return {...fields, blob, ...(decoded ? {decoded} : {}), ...(objectSources.length ? {objectSources} : {})};
     });
     if (offset !== file.size) throw invalid();
     return {...defaults(), ...manifest, schema, assets};

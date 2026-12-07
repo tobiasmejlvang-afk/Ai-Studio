@@ -1,7 +1,7 @@
 (() => {
   const brand = {
     name: "Bisse’s Ai Studio",
-    version: "1.4",
+    version: "1.6",
     icon: "assets/bisse/appikon.svg",
     projectBasename: "Bisses-Ai-Studio",
     projectExtension: "bisse",
