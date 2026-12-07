@@ -1,8 +1,10 @@
-# Bisse’s Ai Studio 1.8
+# Bisse’s Ai Studio 1.9
 
 Dansk billedredigering på Windows og tablet. Vælg **Redigering → Værktøjskasse** for lasso, motivmarkering, skygger og refleksioner. Åbn **AI-studie** for målte billedforslag og **Bøger** for foto- og scrapbøger. **Ctrl+K** søger efter en handling.
 
-Åbn **Bøger → Print & Publishing** i en eksisterende bog for trykkontrol, korrektur og eksport. Den lokale Windows-udgave kan skrive CMYK-PDF, CMYK-TIFF og PDF/X-4 med din trykkeriprofil. [Tryk og farve](quality/1.8/TRYK-OG-FARVE.md) · [Teststatus for 1.8](quality/1.8/Teststatus.md)
+Åbn **Bøger → Tryk og udgivelse** i en eksisterende bog for trykkontrol, korrektur og eksport. Den lokale Windows-udgave kan skrive CMYK-PDF, CMYK-TIFF og PDF/X-4 med din trykkeriprofil. [Tryk og farve](quality/1.8/TRYK-OG-FARVE.md)
+
+Grafit/Rav bruger den danske palet og Inter, med tydelige aktive greb og en neutral billedflade. Arbejdsrum, dialoger og fejlbeskeder er gennemgået for dansk ordvalg. [Designvalg](quality/1.9/Grafit-Rav.md) · [Teststatus for 1.9](quality/1.9/Teststatus.md)
 
 | Kom i gang | Find det her |
 | --- | --- |

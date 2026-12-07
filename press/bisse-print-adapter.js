@@ -187,7 +187,7 @@
     });
     if (needed.size>100) throw Error("Dette layout bruger mere end 100 billedkilder.");
     if (hasLegacyBleed) {
-      warnings.push("Fotos til kant bevarer udsnittet ved beskæringslinjen. Gennemgå beskæringstillægget i preflight, før bogen sendes til tryk.");
+      warnings.push("Fotos til kant bevarer udsnittet ved beskæringslinjen. Gennemgå udfaldet i trykkontrollen, før du sender bogen til tryk.");
     }
     const bookAssets=new Map((context.assets??context.project?.assets??[]).filter(Boolean).map(asset=>[asset.id,asset]));
     const assets=[], originalEdits=[];
@@ -245,7 +245,7 @@
   }
 
   async function openInStudio(layout,context={}) {
-    if (typeof root.PrintStudio?.openProject!=="function") throw Error("Print & Publishing Studio er ikke åbent.");
+    if (typeof root.PrintStudio?.openProject!=="function") throw Error("Trykvisningen er lukket.");
     const project=await convert(layout,context);
     await root.PrintStudio.openProject(project);
     return project;

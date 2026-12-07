@@ -19,9 +19,9 @@
         const exposure = Math.abs(ev) >= .055 ? ev : 0;
         const highlights = clipped > .004 ? -clamp(clipped * 1100, 9, 33) : 0;
         const shadows = tone.p25 < .21 && info.shadows > .08 ? clamp((.23 - tone.p25) * 112, 6, 25) : 0;
-        return result(`Mellemtonen er ${pct(tone.p50)}. ${pct(clipped)} af pixels rammer toppen i mindst én farvekanal.`, {exposure,highlights,shadows});
+        return result(`Mellemtonen er ${pct(tone.p50)}. ${pct(clipped)} af billedpunkterne klipper i mindst én farvekanal.`, {exposure,highlights,shadows});
       }},
-    {id:"highlights", group:"lys", icon:"clipping", label:"Dæmp de lyse toner", detail:"Måler hovedrum og klipning i farvekanalerne.",
+    {id:"highlights", group:"lys", icon:"clipping", label:"Dæmp de lyse toner", detail:"Måler, hvor tæt de lyse toner er på at klippe i farvekanalerne.",
       evaluate({tone, clipped}) {
         const observation = `De lyseste toner når ${pct(tone.p99)}. ${pct(clipped)} rammer toppen i mindst én farvekanal.`;
         if (tone.p99 < .88 && clipped < .008) return result(`${observation} Der er allerede luft i højlysene.`);
@@ -107,7 +107,7 @@
 
   function evaluate(skill, info, state) {
     const quality = info?.quality;
-    if (!quality?.tone) return result("Der er ingen synlige pixels at måle på.");
+    if (!quality?.tone) return result("Der er ingen synlige billedpunkter at måle på.");
     const clipped = info.highlights || 0;
     return skill.evaluate({
       tone:quality.tone, noise:quality.noise || {}, detail:quality.detail || {},

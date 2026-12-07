@@ -237,7 +237,7 @@
               positions.push({elementId:element.id, sourceId:asset.id, ...placed});
             } catch (error) {
               aborted(options.signal);
-              warn('error', 'missing-image', element.id, error.message || 'Billedet kunne ikke læses.');
+              warn('error', 'missing-image', element.id, error instanceof DOMException ? 'Browseren kunne ikke læse billedet.' : error.message || 'Billedet kunne ikke læses.');
               if (options.preview) imagePlaceholder(ctx, frame);
             }
           } else {

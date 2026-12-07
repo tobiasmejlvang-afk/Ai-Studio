@@ -108,7 +108,7 @@
         }
       }
     }
-    if (right < left) throw Error('Markeringen indeholder ingen synlige pixels.');
+    if (right < left) throw Error('Markeringen indeholder ingen synlige billedpunkter.');
     if (!left && !top && right + 1 === width && bottom + 1 === height) return canvas;
     const out = makeCanvas(right - left + 1, bottom - top + 1);
     ctx(out).drawImage(canvas, left, top, out.width, out.height, 0, 0, out.width, out.height);
@@ -199,8 +199,8 @@
         </div>
         <aside class="st-side">
           <section id="st-select-panel" aria-label="Markér motiv">
-            <h3>Markér motiv</h3><p>Tegn om motivet, eller lad Auto finde det. Med en løs lasso hjælper du Auto med at vælge det rigtige.</p>
-            ${button('auto','Auto-markér motiv','ai')}
+            <h3>Markér motiv</h3><p>Tegn en lasso om motivet, eller brug automatisk motivmarkering. En løs lasso hjælper modellen med at finde det rigtige motiv.</p>
+            ${button('auto','Markér motiv automatisk','ai')}
             <div class="st-segments" role="group" aria-label="Lassotilstand">
               ${button('replace','Ny lasso')}${button('add','Tilføj')}${button('subtract','Træk fra')}
             </div>
@@ -221,7 +221,7 @@
           </section>
           <section id="st-repair-panel" hidden>
             <h3 id="st-effect-title"></h3><p id="st-about"></p>
-            <p id="st-area"></p>${button('analyze','Kør Auto igen','ai')}
+            <p id="st-area"></p>${button('analyze','Analysér igen','ai')}
             <div class="st-level"><label for="st-strength">Styrke <output id="st-level">100 %</output></label>
               <input id="st-strength" type="range" min="0" max="100" value="100" step="1">
             </div>
@@ -270,7 +270,7 @@
       q('model-option').hidden = s.mode !== 'reflection' || !(s.hasMask || (s.detected && s.strength > 0)) || !adapter.openModel;
       q('model-help').textContent = s.hasMask
         ? 'MI-GAN på værtscomputeren kan udfylde din lassomarkering. Du kan se og rette masken før kørsel.'
-        : 'MI-GAN på værtscomputeren kan udfylde de reflekser, som Auto har fundet. Du kan se og rette masken før kørsel.';
+        : 'MI-GAN på værtscomputeren kan udfylde området med refleksioner. Du kan se og rette masken, før du kører modellen.';
       b('model').disabled = locked;
       const result = lasso ? Boolean(s.effect) && s.hasMask : s.detected && s.strength > 0;
       b('apply').hidden = !ready;
@@ -286,8 +286,8 @@
       q('area').textContent = s.hasMask ? 'Område · Kun din lassomarkering' : 'Område · Hele billedet';
       q('effect-title').textContent = s.mode === 'shadow' ? 'Skygger' : 'Refleksioner';
       q('about').textContent = s.mode === 'shadow'
-        ? 'Auto leder efter mørkere områder med lignende farver i omgivelserne. Brug Lasso for at afgrænse rettelsen.'
-        : 'Auto dæmper lokale genskin og lyse reflekser. Brug Lasso for at afgrænse rettelsen.';
+        ? 'Analysen leder efter mørke områder, hvor farverne ligner omgivelserne. Brug lassoen til at afgrænse rettelsen.'
+        : 'Rettelsen dæmper genskin og lyse reflekser. Brug lassoen til at afgrænse området.';
       q('level').textContent = q('strength').value + ' %';
       for (const el of q('quick').querySelectorAll('button')) el.disabled = s.saving;
     }
@@ -336,7 +336,7 @@
       status(message);
       update(s);
       try { await fn(); }
-      catch (error) { if (current(s)) status(error.message || 'Handlingen mislykkedes.', true); }
+      catch (error) { if (current(s)) status(adapter.errorMessage?.(error) || error?.message || 'Handlingen mislykkedes.', true); }
       finally { if (current(s)) { s.saving = s.busy = false; update(s); } }
     }
 
@@ -402,7 +402,7 @@
           s.processor = window.StudioSelection && window.StudioRetouch ? localProcessor(pixels(s.preview)) : null;
           if (!s.processor) throw error;
         }
-        if (current(s)) status('Tegn en lasso, eller vælg Auto-markér motiv.');
+        if (current(s)) status('Tegn en lasso, eller vælg Markér motiv automatisk.');
       });
       if (current(s) && s.src && s.processor && s.mode !== 'lasso') await analyze(s);
     }
@@ -436,7 +436,7 @@
         const result = await s.processor.run('select', {mask: s.hasMask ? s.mask : null});
         if (!current(s)) return;
         if (!result.found) {
-          status(s.hasMask ? 'Ingen sikker kant fundet. Din markering er bevaret.' : 'Intet tydeligt motiv fundet. Tegn en løs lasso, og prøv Auto igen.');
+          status(s.hasMask ? 'Kanten kunne ikke bestemmes. Din markering er bevaret.' : 'Intet tydeligt motiv fundet. Tegn en løs lasso, og prøv den automatiske motivmarkering igen.');
           return;
         }
         s.steps.push({op: 'replace', bitmap: alphaCanvas(result.mask, image.width, image.height)});
@@ -455,7 +455,7 @@
       s.cut = s.effect = s.repaired = null;
       update(s);
       paint(s);
-      if (mode === 'lasso') status(s.hasMask ? 'Markeringen er klar.' : 'Tegn en lasso, eller vælg Auto-markér motiv.');
+      if (mode === 'lasso') status(s.hasMask ? 'Markeringen er klar.' : 'Tegn en lasso, eller vælg Markér motiv automatisk.');
       else if (s.processor) analyze(s);
       else status('Den lokale billedanalyse er utilgængelig.', true);
     }
@@ -469,7 +469,7 @@
         try {
           const result = await s.processor.run('preview', {strength: s.strength});
           if (current(s) && s.previewSerial === serial) setRepair(s, result);
-        } catch (error) { if (current(s) && s.previewSerial === serial) status(error.message, true); }
+        } catch (error) { if (current(s) && s.previewSerial === serial) status(adapter.errorMessage?.(error) || error?.message || 'Forhåndsvisningen mislykkedes.', true); }
       }, 50);
     }
 
@@ -604,7 +604,7 @@
       }
       s.steps.push({op: step.op, points: step.points});
       rebuild(s);
-      status(s.hasMask ? 'Markering klar. Brug Auto til at finjustere kanten, eller vælg en handling.'
+      status(s.hasMask ? 'Markeringen er klar. Finjustér kanten med automatisk motivmarkering, eller vælg en handling.'
         : 'Markeringen er tom.');
     }
     for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) image.addEventListener(name, finish);
@@ -649,7 +649,7 @@
         close();
         try { await adapter.openModel(mask); }
         catch (error) {
-          const message = error.message || 'Modelværktøjet kunne ikke åbnes.';
+          const message = adapter.errorMessage?.(error) || error?.message || 'Modelværktøjet kunne ikke åbnes.';
           if (adapter.notify) adapter.notify(message, true);
           else window.alert(message);
         }

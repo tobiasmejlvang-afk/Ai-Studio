@@ -64,7 +64,8 @@ function createWorker(root) {
       let result;
       try {result=JSON.parse(output);} catch { /* En mislykket proces kan udelade JSON. */ }
       if(code!==0){
-        const detail=result?.message||result?.error||errors.trim().split(/\r?\n/).at(-1);
+        const detail=result?.message;
+        if(errors.trim())console.error('Fejl fra det lokale trykværktøj:',errors.trim());
         complete(new PressError(422,'press_rejected',typeof detail==='string'&&detail?detail.slice(0,320):'Trykværktøjet afviste filen. Kontrollér ICC-profilen og bogsiderne.'));return;
       }
       if(!result||typeof result!=='object'){complete(new PressError(502,'worker_output','Trykværktøjet leverede et ugyldigt svar.'));return;}
@@ -149,7 +150,7 @@ function pressRoutes({root,lan}) {
       const intent=req.headers['x-bisse-press-intent'];
       const profileSize=Number(req.headers['x-bisse-press-icc-length']);
       if(!Object.hasOwn(formats,format) || !['relative','perceptual'].includes(intent) || !Number.isSafeInteger(profileSize)||profileSize<128||profileSize>maxIccBytes){
-        throw new PressError(400,'settings','Vælg en gyldig CMYK-profil, gengivelsesmetode og eksporteringsform.');
+        throw new PressError(400,'settings','Vælg en gyldig CMYK-profil, gengivelsesmetode og et gyldigt eksportformat.');
       }
       const ready=await status();
       if(!ready.formats.includes(format))throw new PressError(503,'unavailable',ready.message||'Den valgte trykeksport er ikke klar.');

@@ -66,7 +66,5 @@ dialog.studio-portrait-modal { width: min(1050px, calc(100vw - 24px)); max-width
   :root[data-studio-inspector="left"] .edit-grid > .inspector { grid-area: 1 / 1; }
 }
 @media (max-width: 760px) {
-  .room-nav { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 2px; overflow: visible; }
-  .room-nav button { justify-content: center; white-space: normal; min-width: 0; padding: 5px; }
   .studio-section label, .studio-settings label { line-height: 1.3; }
 }

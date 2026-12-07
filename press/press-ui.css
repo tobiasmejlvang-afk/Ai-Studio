@@ -1,10 +1,10 @@
 .print-studio {
-  --press-surface: #1d1d1e;
-  --press-raised: #262628;
-  --press-line: #424247;
-  --press-text: #f0eeea;
-  --press-muted: #bbb7b0;
-  --press-amber: #ffba65;
+  --press-surface: #1b1c1f;
+  --press-raised: var(--kulgraa);
+  --press-line: #53565c;
+  --press-text: #faf5ee;
+  --press-muted: var(--varm-neutral);
+  --press-amber: #ffc478;
   --press-error: #ffad9e;
   --press-safe: #d3e2d4;
   --press-trim: #ffd58a;
@@ -15,7 +15,7 @@
   overflow: auto;
   padding: 0;
   border: 1px solid var(--press-line);
-  border-radius: 12px;
+  border-radius: var(--panel-radius);
   color: var(--press-text);
   background: var(--press-surface);
   color-scheme: dark;
@@ -26,7 +26,7 @@
 .print-studio *, .print-studio *::before, .print-studio *::after { box-sizing: border-box; }
 .print-studio [hidden] { display: none !important; }
 .print-studio h2, .print-studio h3, .print-studio p { margin: 0; }
-.print-studio h2 { font: 500 clamp(1.45rem, 3vw, 2.45rem)/1.13 Georgia, serif; }
+.print-studio h2 { font: 700 clamp(1.45rem, 3vw, 2.45rem)/1.13 var(--sans); letter-spacing: -.045em; }
 .print-studio h3 { font-size: .99rem; font-weight: 650; }
 .print-kicker { color: var(--press-amber); font-size: .69rem; letter-spacing: .14em; }
 .print-book-name { color: var(--press-muted); font-size: .91rem; overflow-wrap: anywhere; }

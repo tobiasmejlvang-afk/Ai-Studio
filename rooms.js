@@ -380,7 +380,7 @@
       const options = assets.map((asset) => `<option value="${safe(asset.id)}"${asset.id === config.reference ? ' selected' : ''}>${safe(asset.name)}</option>`).join('');
       container.innerHTML = `
         <div class="room-page batch-room">
-          <header class="room-heading"><div><p class="room-kicker">SERIEBEHANDLING</p><h2>Batch</h2><p>Ensret en serie med lys og hvidbalance beregnet for hvert billede.</p></div></header>
+          <header class="room-heading"><div><h2>Seriebehandling</h2><p>Ensret en serie med lys og hvidbalance beregnet for hvert billede.</p></div></header>
           ${assets.length ? `
           <section class="room-section batch-config" aria-label="Klargør serie"${plan ? ' hidden' : ''}>
             <label>Referencefoto<select data-batch="reference">${options}</select></label>
@@ -478,7 +478,7 @@
         if (key === 'apply') {
           for (const item of plan.items.filter((entry) => entry.include)) {
             const asset = assets.find((entry) => entry.id === item.id);
-            if (asset) ctx.commit(asset, item.state, `Batch · ${plan.reference}`, plan.id);
+            if (asset) ctx.commit(asset, item.state, `Seriebehandling · ${plan.reference}`, plan.id);
           }
           ctx.notify('Seriens valgte rettelser er gemt i billedhistorikken.');
         }
@@ -918,7 +918,7 @@
         `Færdigformat ${format.w} × ${format.h} mm.`,
         `Udfald ${bleedMm} mm langs hver kant (${bleed} pixel afrundet pr. kant).`,
         `Leverede sider ${width} × ${height} pixel ved 300 ppi i sRGB.`,
-        'Trim til færdigformatet ved at fjerne udfaldet fra alle fire kanter.',
+        'Beskær til færdigformatet ved at fjerne udfaldet fra alle fire kanter.',
       ].join('\n');
       records.push({ name: 'Trykoplysninger.txt', blob: new Blob([details], { type: 'text/plain;charset=utf-8' }) });
       file = [await zip(records), `${label}-tryksider-300ppi.zip`];
@@ -1042,7 +1042,7 @@
         <div class="room-page design-room">
           <header class="room-heading"><div><p class="room-kicker">LAYOUT</p><h2>${mode.title}</h2><p>${mode.description}</p></div>
             <div class="room-actions"><button type="button" data-design="new-layout"${disabled}>Nyt layout</button>
-              <button type="button" class="room-primary" data-design="print"${disabled}>Print &amp; Publishing Studio</button></div>
+              <button type="button" class="room-primary" data-design="print"${disabled}>Tryk og udgivelse</button></div>
           </header>
           <div class="room-section design-format">
             <label>Titel<input data-layout="name" value="${safe(layout.name)}" maxlength="100"></label>
@@ -1105,7 +1105,7 @@
               <div class="room-actions">${['print-pdf', 'print', 'print-zip'].map((id) =>
                 `<button data-design-export="${id}"${disabled}>${designActions[id]}</button>`).join('')}
               </div>
-              <p class="room-hint">Hurtig eksport af tryk-PDF og tryksider i RGB. Åbn Print &amp; Publishing Studio for sidekorrektur, trykkontrol og lokale CMYK-formater.</p>
+              <p class="room-hint">Hurtig eksport af tryk-PDF og tryksider i RGB. Åbn Tryk og udgivelse for sidekorrektur, trykkontrol og lokale CMYK-formater.</p>
             </fieldset>
             ${exportTask ? '<button data-design="cancel-export">Stop eksport</button>' : ''}
             <p role="status" data-design-status>${safe(progress)}</p>
@@ -1162,7 +1162,7 @@
         return;
       }
       if (design === 'print') {
-        if (!window.BissePrintStudio) { ctx.notify('Print Studio kunne ikke indlæses.', true); return; }
+        if (!window.BissePrintStudio) { ctx.notify('Trykvisningen kunne ikke indlæses.', true); return; }
         closePrint = window.BissePrintStudio.open(layout, ctx, (saved) => {
           closePrint = null;
           if (saved) {

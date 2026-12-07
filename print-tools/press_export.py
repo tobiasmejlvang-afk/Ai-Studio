@@ -25,6 +25,10 @@ MAX_PROFILE_BYTES = 16 * 1024 * 1024
 MAX_MANIFEST_BYTES = 1 * 1024 * 1024
 
 
+class PressExportError(ValueError):
+    """En trykfejl med en dansk besked til brugerfladen."""
+
+
 def dependencies():
     from PIL import Image, ImageCms
     from pypdf import PdfWriter
@@ -36,7 +40,7 @@ def validator():
     from pdf_oxide import PdfDocument
 
     if version("pdf-oxide") != VALIDATOR_VERSION or not callable(getattr(PdfDocument, "validate_pdf_x", None)):
-        raise ValueError(f"PDF/X-4 kræver den testede PDF Oxide-version {VALIDATOR_VERSION}.")
+        raise PressExportError(f"PDF/X-4 kræver den testede PDF Oxide-version {VALIDATOR_VERSION}.")
     return PdfDocument
 
 
@@ -59,24 +63,27 @@ def status():
 
 
 def get_profile(cms, content, space, output=False):
-    profile = cms.getOpenProfile(io.BytesIO(content))
+    try:
+        profile = cms.getOpenProfile(io.BytesIO(content))
+    except cms.PyCMSError as error:
+        raise PressExportError("ICC-profilen kunne ikke læses. Vælg en gyldig CMYK-profil fra trykkeriet.") from error
     if profile.profile.xcolor_space.strip() != space:
-        raise ValueError(f"ICC-profilens farverum skal være {space}.")
+        raise PressExportError(f"ICC-profilens farverum skal være {space}.")
     if output and profile.profile.device_class.strip() != "prtr":
-        raise ValueError("Vælg en CMYK-udgangsprofil fra trykkeriet.")
+        raise PressExportError("Vælg en CMYK-profil fra trykkeriet.")
     return profile
 
 
 def checked_geometry(entry):
     if not isinstance(entry, dict):
-        raise ValueError("Trykgrundlaget har en ugyldig side.")
+        raise PressExportError("Trykgrundlaget har en ugyldig side.")
     name = entry.get("file")
     if not isinstance(name, str) or not re.fullmatch(r"Side-\d{2,4}\.png", name):
-        raise ValueError("En side i trykgrundlaget har et ugyldigt filnavn.")
+        raise PressExportError("En side i trykgrundlaget har et ugyldigt filnavn.")
     geometry = {key: entry.get(key) for key in PAGE_FIELDS}
     for key, value in geometry.items():
         if type(value) not in (int, float) or not 0 <= value <= 65535 or (key != "bleedMm" and value == 0):
-            raise ValueError(f"{name} har ugyldigt format, udfald eller ppi.")
+            raise PressExportError(f"{name} har ugyldigt format, udfald eller ppi.")
     return name, geometry
 
 
@@ -84,20 +91,20 @@ def read_handoff(archive):
     entries = archive.infolist()
     files = {entry.filename: entry for entry in entries}
     if len(files) != len(entries) or any(entry.flag_bits & 1 for entry in entries):
-        raise ValueError("Trykpakken har dubletter eller krypterede filer.")
+        raise PressExportError("Trykpakken har dubletter eller krypterede filer.")
     manifest_item = files.get("trykgrundlag.json")
     if not manifest_item or manifest_item.file_size > MAX_MANIFEST_BYTES:
-        raise ValueError("Trykpakken mangler et gyldigt trykgrundlag.")
+        raise PressExportError("Trykpakken mangler et gyldigt trykgrundlag.")
     manifest = json.loads(archive.read(manifest_item).decode("utf-8-sig"))
     if not isinstance(manifest, dict) or manifest.get("schemaVersion") != 1 or manifest.get("process") != "RGB":
-        raise ValueError("Trykgrundlaget skal være i RGB-format med skemaversion 1.")
+        raise PressExportError("Trykgrundlaget skal være i RGB-format med skemaversion 1.")
     pages = manifest.get("pages")
     if not isinstance(pages, list) or not pages:
-        raise ValueError("Trykgrundlaget indeholder ingen sider.")
+        raise PressExportError("Trykgrundlaget indeholder ingen sider.")
     checked = [checked_geometry(page) for page in pages]
     names = [name for name, _ in checked]
     if len(set(names)) != len(names) or not set(names).issubset(files):
-        raise ValueError("Trykgrundlaget henviser til manglende eller gentagne sider.")
+        raise PressExportError("Trykgrundlaget henviser til manglende eller gentagne sider.")
     title = manifest.get("title")
     title = title.strip()[:160] if isinstance(title, str) else ""
     title = "".join(char for char in title if ord(char) >= 32 and not 0xD800 <= ord(char) <= 0xDFFF)
@@ -113,14 +120,14 @@ def cmyk_page(image_module, cms, archive, name, geometry, target, rendering_inte
     )
     with archive.open(name) as stream, image_module.open(stream, formats=["PNG"]) as source:
         if source.size != expected or source.n_frames != 1:
-            raise ValueError(f"{name} har andre pixelmål eller sidetal end trykgrundlaget.")
+            raise PressExportError(f"{name} har andre pixelmål eller sidetal end trykgrundlaget.")
         if source.mode not in ("RGB", "RGBA"):
-            raise ValueError(f"{name} skal leveres i RGB.")
+            raise PressExportError(f"{name} skal leveres i RGB.")
         if (source.mode == "RGBA" or "transparency" in source.info) and source.convert("RGBA").getchannel("A").getextrema()[0] != 255:
-            raise ValueError(f"{name} skal have en fast sidebaggrund uden gennemsigtighed.")
+            raise PressExportError(f"{name} skal have en fast sidebaggrund uden gennemsigtighed.")
         actual_dpi = source.info.get("dpi")
         if not actual_dpi or len(actual_dpi) != 2 or any(abs(axis - ppi) > .05 for axis in actual_dpi):
-            raise ValueError(f"{name} har andre ppi-oplysninger end trykgrundlaget.")
+            raise PressExportError(f"{name} har andre ppi-oplysninger end trykgrundlaget.")
         embedded = source.info.get("icc_profile")
         input_profile = get_profile(cms, embedded, "RGB") if embedded else cms.createProfile("sRGB")
         with source.convert("RGB") as pixels:
@@ -253,27 +260,27 @@ def check_raster_contract(target, pages, profile_bytes):
         identification = xmp.findtext(".//{http://www.npes.org/pdfx/ns/id/}GTS_PDFXVersion")
         if (pdf.pdf_header != "%PDF-1.6" or pdf.is_encrypted or len(pdf.trailer.get("/ID", [])) != 2 or
                 identification != "PDF/X-4" or len(pdf.pages) != len(pages)):
-            raise ValueError("PDF'en matcher ikke programmets rasterformat til PDF/X-4.")
+            raise PressExportError("PDF'en svarer ikke til programmets rasterformat for PDF/X-4.")
         intents = root["/OutputIntents"]
         if len(intents) != 1 or intents[0]["/S"] != "/GTS_PDFX":
-            raise ValueError("PDF'en mangler et entydigt output intent til PDF/X-4.")
+            raise PressExportError("PDF'en mangler en entydig trykprofil til PDF/X-4.")
         embedded = intents[0]["/DestOutputProfile"]
         if embedded["/N"] != 4 or embedded.get_data() != profile_bytes:
-            raise ValueError("PDF'ens trykprofil svarer ikke til den valgte CMYK-profil.")
+            raise PressExportError("PDF'ens trykprofil svarer ikke til den valgte CMYK-profil.")
         for page, (name, geometry) in zip(pdf.pages, pages):
             resources = page["/Resources"]
             xobjects = resources["/XObject"]
             image = xobjects["/PageImage"]
             if (set(resources) != {"/XObject"} or set(xobjects) != {"/PageImage"} or "/Annots" in page or
                     image["/ColorSpace"] != "/DeviceCMYK" or image.get("/SMask") or image.get("/F")):
-                raise ValueError(f"{name} matcher ikke en selvstændig CMYK-rasterside.")
+                raise PressExportError(f"{name} svarer ikke til en selvstændig CMYK-rasterside.")
             trim_w, trim_h, bleed, _ = (geometry[key] for key in PAGE_FIELDS)
             outer = (0, 0, points(trim_w + 2 * bleed), points(trim_h + 2 * bleed))
             inner = (points(bleed), points(bleed), points(trim_w + bleed), points(trim_h + bleed))
             for key, expected in (("/MediaBox", outer), ("/CropBox", outer), ("/BleedBox", outer), ("/TrimBox", inner)):
                 box = page.get(key)
                 if box is None or len(box) != 4 or any(abs(float(value) - edge) > .00001 for value, edge in zip(box, expected)):
-                    raise ValueError(f"{name} har ikke det valgte færdigformat og udfald.")
+                    raise PressExportError(f"{name} har ikke det valgte færdigformat og udfald.")
 
 
 def check_pdfx(target):
@@ -283,7 +290,9 @@ def check_pdfx(target):
     issues = result.get("errors")
     if result.get("valid") is not True or result.get("level") != "4" or issues != []:
         detail = " ".join(str(item) for item in issues) if isinstance(issues, list) else ""
-        raise ValueError(f"PDF/X-4-kontrollen afviste filen. {detail[:500]}")
+        if detail:
+            print(f"PDF Oxide: {detail[:500]}", file=sys.stderr)
+        raise PressExportError("PDF/X-4-kontrollen afviste filen.")
     return {"name": "PDF Oxide", "version": VALIDATOR_VERSION, "sha256": digest(target), "pass": True}
 
 
@@ -303,16 +312,16 @@ def export(args):
     if args.format == "pdfx4":
         validator()
     if args.icc.stat().st_size > MAX_PROFILE_BYTES:
-        raise ValueError("ICC-profilen fylder for meget.")
+        raise PressExportError("ICC-profilen fylder for meget.")
     profile_bytes = args.icc.read_bytes()
     output_profile = get_profile(cms, profile_bytes, "CMYK", output=True)
-    description = cms.getProfileDescription(output_profile).strip() or "Valgt CMYK-udgangsprofil"
+    description = cms.getProfileDescription(output_profile).strip() or "Valgt CMYK-profil"
     intent = {"relative": cms.Intent.RELATIVE_COLORIMETRIC, "perceptual": cms.Intent.PERCEPTUAL}[args.intent]
     if cms.isIntentSupported(output_profile, intent, cms.Direction.OUTPUT) != 1:
-        raise ValueError("Trykkeriets profil understøtter ikke den valgte ICC-gengivelsesmetode.")
+        raise PressExportError("Trykkeriets profil understøtter ikke den valgte gengivelsesmetode.")
     expected_extension = ".zip" if args.format == "cmyk-tiff" else ".pdf"
     if args.output.suffix.lower() != expected_extension or args.output.exists() or args.output.is_symlink():
-        raise ValueError(f"Vælg et nyt eksportnavn med endelsen {expected_extension}.")
+        raise PressExportError(f"Vælg et nyt eksportnavn med endelsen {expected_extension}.")
     with zipfile.ZipFile(args.input) as archive, tempfile.TemporaryDirectory(dir=args.output.parent) as temp:
         pages, title = read_handoff(archive)
         candidate = Path(temp) / f"export{expected_extension}"
@@ -352,6 +361,8 @@ def main(argv=None):
         print(json.dumps(export(args), ensure_ascii=False))
     except Exception as error:
         print(f"Trykeksport stoppet. {error}", file=sys.stderr)
+        message = str(error) if isinstance(error, PressExportError) else "Trykeksporten kunne ikke gennemføres. Kontrollér CMYK-profilen og trykgrundlaget."
+        print(json.dumps({"message": message}, ensure_ascii=False))
         return 1
     return 0
 

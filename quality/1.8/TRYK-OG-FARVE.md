@@ -1,9 +1,9 @@
-# Print & Publishing i Bisse’s Ai Studio 1.8
+# Tryk og udgivelse i Bisse’s Ai Studio 1.8
 
 ## Brug en eksisterende bog
 
 1. Åbn din `.bisse`-projektfil og gå til **Bøger**. Vælg den fotobog eller scrapbog, du vil sende til tryk.
-2. Åbn **Print & Publishing**. Se siderne med trim, udfald, sikkerhed og indermargen. Trykkontrollen beregner effektiv PPI ud fra det synlige billedudsnit efter beskæring og størrelsen på papir.
+2. Åbn **Tryk og udgivelse**. Se siderne med trim, udfald, sikkerhed og indermargen. Trykkontrollen beregner effektiv PPI ud fra det synlige billedudsnit efter beskæring og størrelsen på papir.
 3. Vælg en trykprofil og ret målene efter trykkeriets specifikation. Kontrollér fundene på de berørte sider. Layout, billedredigeringer og kildefiler bliver i det åbne projekt.
 4. Vælg eksportformat i samme dialog. De lokale Windows-formater beder om trykkeriets CMYK-ICC-profil. Vælg det aftalte farveformål.
 

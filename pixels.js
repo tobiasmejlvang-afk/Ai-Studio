@@ -139,7 +139,7 @@
     if (brightSky || broadSky) {
       const strength = 67;
       list.push({ id: 'sky', title: 'Dæmp kun himlen', area: 'Formodet himmel', strength, uncertain: true,
-        observation: `${pct(sky.highlights)} af feltet nær billedets top består af meget lyse pixels. Kontrollér, om masken følger himlens kant.`,
+        observation: `${pct(sky.highlights)} af feltet nær billedets top består af meget lyse billedpunkter. Kontrollér, om masken følger himlens kant.`,
         change: 'Dæmper højlys med en redigerbar maske. Allerede klippede detaljer kan ikke genskabes.',
         patch: { masks: [{ id: 'suggestion-sky', name: 'Himmel', type: 'sky', adjustment: { highlights: -65, exposure: -.18 }, strength, points: [], feather: 40, refine: 30 }] } });
     }

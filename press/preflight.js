@@ -24,12 +24,18 @@
     const defaultValues = Object.hasOwn(profiles,source.id) ? profiles[source.id] : baseProfile;
     const profile = {...defaultValues,...source};
     const limits = {
-      trimWidthMm:[10,2400],trimHeightMm:[10,2400],bleedMm:[0,50],safeMm:[0,240],gutterMm:[0,240],
-      targetPpi:[36,2400],minimumPpi:[1,2400],minimumTextPt:[0,99],
+      trimWidthMm:[10,2400,"Sidebredden","mm"],
+      trimHeightMm:[10,2400,"Sidehøjden","mm"],
+      bleedMm:[0,50,"Udfaldet","mm"],
+      safeMm:[0,240,"Sikkerhedsafstanden","mm"],
+      gutterMm:[0,240,"Indermargenen","mm"],
+      targetPpi:[36,2400,"Målopløsningen","ppi"],
+      minimumPpi:[1,2400,"Minimumsopløsningen","ppi"],
+      minimumTextPt:[0,99,"Den mindste skriftstørrelse","pt"],
     };
-    for (const [field,[minimum,maximum]] of Object.entries(limits)) {
+    for (const [field,[minimum,maximum,label,unit]] of Object.entries(limits)) {
       if (!Number.isFinite(profile[field]) || profile[field]<minimum || profile[field]>maximum) {
-        throw Error(`Trykprofilens værdi for ${field} skal ligge mellem ${minimum} og ${maximum}.`);
+        throw Error(`${label} skal ligge mellem ${minimum} og ${maximum} ${unit}.`);
       }
     }
     if (profile.minimumPpi>profile.targetPpi) throw Error("Minimumsopløsningen skal ligge under eller på målopløsningen.");

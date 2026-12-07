@@ -317,6 +317,7 @@
     const findAll = selector => Array.from(surface.querySelectorAll(selector));
     const preview = find("[data-p-canvas]"), paint = preview.getContext("2d");
     const message = (text,error=false) => {const node=find("[data-p-status]");node.textContent=text;node.dataset.tone=error?"error":"";};
+    const reason = (error,fallback) => adapter.errorMessage?.(error) || error?.message || fallback;
     const config=settings({},adapter.initialMode);
     let original, sample, originalPreview, editedPreview, model, name, stroke, previewTimer;
     const ui={view:"original",tool:"keep",busy:true,marks:true,cursor:[.5,.5],cursorVisible:false};
@@ -512,7 +513,7 @@
         ui.marks=false;ui.view="split";
         message(`Beholdte ${percent} % i masken. Gendan eller skjul detaljer langs kanten.`);
         renderPreview();
-      } catch (error) {if (live()) message(error.message||"Masken kunne ikke beregnes.",true);}
+      } catch (error) {if (live()) message(reason(error,"Masken kunne ikke beregnes."),true);}
       finally {if (live()) {ui.busy=false;sync();}}
     }
 
@@ -533,7 +534,7 @@
         const suffix=config.mode==="background" ? "frilagt" : "retoucheret";
         await adapter.apply({blob,name:`${basename}-${suffix}.png`,kind:config.mode,config:structuredClone(config)});
         if (live()) message("Billedkopien er gemt i projektet.");
-      } catch (error) {if (live()) message(error.message||"Billedkopien kunne ikke gemmes.",true);}
+      } catch (error) {if (live()) message(reason(error,"Billedkopien kunne ikke gemmes."),true);}
       finally {if(live()) {ui.busy=false;sync();}}
     }
 
@@ -581,7 +582,7 @@
       ui.busy=false;message(config.mode==="portrait"?"Placér en cirkel dér, hvor billedet skal justeres.":"Mal kort på motivet og baggrunden for at beregne masken.");
       renderPreview();
       if (config.mode==="background"&&saved&&hasSeeds()) runSegmentation();
-    }).catch(error => {if(live())message(error.message||"Portrætbilledet kunne ikke åbnes.",true);});
+    }).catch(error => {if(live())message(reason(error,"Portrætbilledet kunne ikke åbnes."),true);});
 
     return () => {controller.abort();clearTimeout(previewTimer);original?.close();surface.remove();};
   }

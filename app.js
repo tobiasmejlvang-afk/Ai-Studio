@@ -8,9 +8,15 @@
   const escape = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const decimal = (n, digits = 1) => Number(n || 0).toLocaleString("da-DK", {maximumFractionDigits: digits});
   const percent = n => `${decimal(Number(n) * 100)} %`;
+  const captureDateFormat = new Intl.DateTimeFormat("da-DK",{dateStyle:"medium",timeZone:"UTC"});
+  const historyCopy = {
+    "Auto · målt forbedring":"Automatisk rettelse · målt forbedring",
+    "Auto · gennemset forslag":"Automatisk rettelse · gennemset forslag",
+  };
+  const historyLabel = label => Object.hasOwn(historyCopy,label) ? historyCopy[label] : label;
   const baseName = name => name.replace(/\.[^.]+$/, "");
   const supported = new Map([["jpg","image/jpeg"],["jpeg","image/jpeg"],["png","image/png"],["webp","image/webp"]]);
-  const names = {library:"Bibliotek",edit:"Redigering",ai:"AI-studie",portrait:"Portrætstudio",design:"Bøger og design",batch:"Batch",settings:"Indstillinger"};
+  const names = {library:"Bibliotek",edit:"Redigering",ai:"AI-studie",portrait:"Portrætstudio",design:"Bøger og design",batch:"Seriebehandling",settings:"Indstillinger"};
   const sliders = {
     exposure:["Eksponering",-3,3,.05," EV"], highlights:["Højlys",-100,100,1], shadows:["Skygger",-100,100,1],
     contrast:["Kontrast",-100,100,1], saturation:["Mætning",-100,100,1], warmth:["Temperatur",-100,100,1],
@@ -43,9 +49,25 @@
   const render = (item, state, options) => Engine.render(image(item), state, {...options,objectSources:objectSources(item),captureDate:item.info?.metadata?.date});
   const isViewer = () => ["edit","ai","portrait"].includes(ui.room);
   const isBusyError = error => error?.name === "AbortError";
-  const errorMessage = error => error?.message || "Der opstod en fejl.";
+  const browserErrors = {
+    AbortError:"Handlingen blev afbrudt.",
+    EncodingError:"Browseren kunne ikke læse billedet.",
+    NetworkError:"Forbindelsen blev afbrudt. Prøv igen.",
+    NotAllowedError:"Browseren tillod ikke handlingen.",
+    NotReadableError:"Filen kunne ikke læses. Prøv at vælge den igen.",
+    QuotaExceededError:"Browserens lager er fyldt.",
+    SecurityError:"Browseren blokerede handlingen.",
+    TimeoutError:"Forbindelsen svarede ikke i tide. Prøv igen.",
+  };
+  function errorMessage(error) {
+    if (Object.hasOwn(browserErrors,error?.name)) return browserErrors[error.name];
+    if (/^(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.)$/i.test(error?.message ?? "")) {
+      return "Forbindelsen blev afbrudt. Prøv igen.";
+    }
+    return error?.message || "Der opstod en fejl.";
+  }
   const advanced = window.StudioAdvanced.create({
-    project:()=>project,asset,current,render,commit,save,notify,sliders,uuid:Project.uuid,
+    project:()=>project,asset,current,render,commit,save,notify,errorMessage,sliders,uuid:Project.uuid,
     compare:()=>setCompare(),schedule:scheduleRender,redraw:refresh,
     prepare:()=>{
       if (!isViewer()) setRoom("ai");
@@ -70,7 +92,7 @@
   function persist() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    if (tabConflict) { status("Autosave sat på pause i denne fane"); return; }
+    if (tabConflict) { status("Automatisk lagring er sat på pause i denne fane"); return; }
     const snapshot = structuredClone(project);
     writes = writes.catch(() => {}).then(async () => {
       if (tabConflict) return false;
@@ -207,7 +229,7 @@
     Object.assign(ui,{suggestion:null, draft:null, maskId:null});
     refresh();
     save();
-    notify(item.history[item.cursor].label);
+    notify(historyLabel(item.history[item.cursor].label));
   }
   function geometry(state) {
     return {crop:state.crop, rotate:state.rotate, perspective:state.perspective};
@@ -425,7 +447,7 @@
   }
   function skillMetrics(info) {
     const quality = info?.quality;
-    if (!quality?.tone) return `<p class="subtle">${quality ? "Der er ingen synlige pixels i den aktuelle udgave." : "Mål den aktuelle udgave, eller vælg en færdighed."}</p>`;
+    if (!quality?.tone) return `<p class="subtle">${quality ? "Der er ingen synlige billedpunkter i den aktuelle udgave." : "Mål den aktuelle udgave, eller vælg en færdighed."}</p>`;
     const {tone,channels,noise,color} = quality;
     const rows = [
       ["Mellemtone",percent(tone.p50)],
@@ -459,7 +481,7 @@
         ${skillWork ? action("skill-close","Stop måling","subtle-button",'id="skill-stop"') : action("skill-measure","Mål billedet","subtle-button",'id="skill-measure"')}
       </div>
       <div class="skills-results">
-        <div class="skill-summary" role="status">${escape(skillWork ? "Måler de synlige pixels …" : notice)}</div>
+        <div class="skill-summary" role="status">${escape(skillWork ? "Måler de synlige billedpunkter …" : notice)}</div>
         ${skillMetrics(info)}
       </div>
       ${preview ? `<section class="skill-preview" aria-labelledby="skill-preview-title">
@@ -510,7 +532,7 @@
       if (skillWork !== work || asset() !== item || current() !== base) return;
       skillMeasures.set(item,{base,info});
       if (selected) skillPreview = {item,base,skill:selected,result:Skills.evaluate(selected,info,base),strength:100};
-      else skillNotice = {item,base,text:info.quality?.tone ? "Målingerne er opdateret for den aktuelle udgave." : "Der er ingen synlige pixels i den aktuelle udgave."};
+      else skillNotice = {item,base,text:info.quality?.tone ? "Målingerne er opdateret for den aktuelle udgave." : "Der er ingen synlige billedpunkter i den aktuelle udgave."};
     } catch (error) {
       if (signal.aborted || skillWork !== work) return;
       skillNotice = {item,base,text:"Målingen mislykkedes."};
@@ -567,7 +589,7 @@
         <p>Arbejd på et valgt område med hudtone, rødme og skygger. Se før og efter i samme udsnit.</p>
         ${action("portrait-studio","Åbn portrætstudio","primary")}
         ${action("portrait-background","Fjern baggrund med pensel","subtle-button")}
-        ${action("toolbox-lasso","Frilæg med lasso og Auto","subtle-button")}
+        ${action("toolbox-lasso","Frilæg med lasso og motivmarkering","subtle-button")}
         ${action("object-remove","Fjern objekt med lokal model","subtle-button")}
       </section>${advanced.objectsPanel()}`;
       return;
@@ -575,7 +597,7 @@
     if (ui.room === "ai") {
       const info = item.info || {};
       node.innerHTML = `${histogram(info)}<nav class="inspector-section studio-panel-nav" aria-label="Værktøjer i AI-studie">
-        ${action("studio-jump","Auto","subtle-button",'data-value="studio-auto"')}
+        ${action("studio-jump","Automatisk analyse","subtle-button",'data-value="studio-auto"')}
         ${action("studio-jump","Hukommelse","subtle-button",'data-value="studio-memory"')}
         ${action("studio-jump","Færdigheder","subtle-button",'data-value="skills-title"')}
         ${action("studio-jump","Objektlag","subtle-button",'data-value="studio-objects"')}
@@ -591,7 +613,7 @@
     let panel;
     if (ui.tab === "masks") panel = masksPanel(state);
     if (ui.tab === "history") panel = `<section class="inspector-section"><div class="inspector-heading">${heading("Historik")}${action("name-version","Ny version","subtle-button")}</div>
-      <ol class="history-list">${item.history.map((entry,index) => `<li>${action("history",entry.label,index === item.cursor ? "selected" : "subtle-button",`data-value="${index}"`)}</li>`).reverse().join("")}</ol>
+      <ol class="history-list">${item.history.map((entry,index) => `<li>${action("history",historyLabel(entry.label),index === item.cursor ? "selected" : "subtle-button",`data-value="${index}"`)}</li>`).reverse().join("")}</ol>
       ${action("remember","Gem justeringer i stilhukommelsen","subtle-button")}</section>`;
     if (ui.tab === "tones") panel = `<section class="inspector-section">${heading("Lys og kontrast")}${["exposure","highlights","shadows","contrast"].map(key=>adjustment(key,state)).join("")}</section>
       <section class="inspector-section">${heading("Forslag")}${suggestionCard(suggestions(item)[0])}</section>`;
@@ -622,38 +644,49 @@
   }
   function displayedMetadata(item) {
     const meta = item.info?.metadata || {};
+    const date=typeof meta.date==="string"?meta.date:"";
+    const parts=date.match(/^(\d{4})[:-](\d{2})[:-](\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+    let dateLabel=date;
+    if (parts) {
+      const [,year,month,day,hour,minute]=parts;
+      const calendar=new Date(Date.UTC(Number(year),Number(month)-1,Number(day)));
+      if (calendar.getUTCFullYear()===Number(year)&&calendar.getUTCMonth()+1===Number(month)&&calendar.getUTCDate()===Number(day)) {
+        const time=hour!==undefined&&Number(hour)<24&&Number(minute)<60?` kl. ${hour}.${minute}`:"";
+        dateLabel=captureDateFormat.format(calendar)+time;
+      }
+    }
     const gps = meta.gps;
     const coordinates = Array.isArray(gps) ? gps : [gps?.lat ?? gps?.latitude, gps?.lon ?? gps?.longitude];
     return {
-      date:meta.date || "",
-      place:coordinates.every(Number.isFinite) ? coordinates.map(n=>decimal(n,4)).join(", ") : "",
+      date,dateLabel,
+      place:coordinates.every(Number.isFinite) ? coordinates.map(n=>decimal(n,4)).join(" / ") : "",
     };
   }
   function library() {
     const candidates = project.assets.filter(item => Boolean(item.deleted) === Boolean(ui.trash));
     const folders = [...new Set(project.assets.map(item=>item.folder).filter(Boolean))].sort();
     const matches = candidates.filter(item => {
-      const {date,place} = displayedMetadata(item);
+      const {date,dateLabel,place} = displayedMetadata(item);
       return (!ui.folder || item.folder === ui.folder) && (!ui.rating || item.rating >= ui.rating) &&
         (!ui.date || date.replace(/:/g,"-").startsWith(ui.date)) && (!ui.place || place) &&
-        (!ui.query || [item.name,item.folder,date,place].join(" ").toLocaleLowerCase("da").includes(ui.query.toLocaleLowerCase("da")));
+        (!ui.query || [item.name,item.folder,date,dateLabel,place].join(" ").toLocaleLowerCase("da").includes(ui.query.toLocaleLowerCase("da")));
     });
     if (ui.sort === "sharp") matches.sort((a,b)=>(b.info?.sharpness||0)-(a.info?.sharpness||0));
     else matches.sort((a,b)=>(b.imported||0)-(a.imported||0));
-    return `<header class="room-heading"><div><h1>${ui.trash ? "Papirkurv" : "Bibliotek"}</h1><p class="subtle">${matches.length} billeder</p></div><div class="control-actions wrap">${action("import","Importér billeder","primary")}${action("import-folder","Importér mappe","subtle-button")}${action("trash",ui.trash ? "Tilbage til biblioteket" : "Papirkurv","subtle-button")}</div></header>
+    return `<header class="room-heading"><div><h1>${ui.trash ? "Papirkurv" : "Bibliotek"}</h1><p class="subtle">${matches.length===1?"1 billede":`${decimal(matches.length,0)} billeder`}</p></div><div class="control-actions wrap">${action("import","Importér billeder","primary")}${action("import-folder","Importér mappe","subtle-button")}${action("trash",ui.trash ? "Tilbage til biblioteket" : "Papirkurv","subtle-button")}</div></header>
       <div class="library-filters"><label>Søg<input id="library-search" type="search" value="${escape(ui.query)}" placeholder="Filnavn, dato, mappe eller sted"></label>
       <label>Mappe<select id="library-folder"><option value="">Alle mapper</option>${folders.map(folder=>`<option value="${escape(folder)}" ${ui.folder === folder ? "selected" : ""}>${escape(folder)}</option>`).join("")}</select></label>
-      <label>Mindste bedømmelse<select id="library-rating">${[0,1,2,3,4,5].map(r=>`<option value="${r}" ${(ui.rating||0)===r ? "selected" : ""}>${r ? r + " stjerner" : "Alle"}</option>`).join("")}</select></label>
+      <label>Mindste bedømmelse<select id="library-rating">${[0,1,2,3,4,5].map(r=>`<option value="${r}" ${(ui.rating||0)===r ? "selected" : ""}>${r===1?"1 stjerne":r?`${r} stjerner`:"Alle"}</option>`).join("")}</select></label>
       <label>Optagedato<input id="library-date" type="date" value="${escape(ui.date)}"></label>
       <label class="inline-field"><input type="checkbox" id="library-place" ${ui.place ? "checked" : ""}> Med GPS</label>
       <label>Sortering<select id="library-sort"><option value="recent">Senest importeret</option><option value="sharp" ${ui.sort === "sharp" ? "selected" : ""}>Målt kantskarphed</option></select></label></div>
       <p class="subtle">Motivfiltre kræver en genkendelsesmodel. Dato og koordinater vises, når de er tilgængelige i billedets metadata.</p><div class="library-grid">${matches.map(item => {
-        const {date,place} = displayedMetadata(item);
-        const meta = [item.folder,date,place, item.generated ? "Genereret" : ""].filter(Boolean).join(" · ");
+        const {dateLabel,place} = displayedMetadata(item);
+        const meta = [item.folder,dateLabel,place, item.generated ? "Genereret" : ""].filter(Boolean).join(" · ");
         const id = `data-value="${escape(item.id)}"`;
         return `<article class="library-photo"><button type="button" class="photo-preview" data-do="${ui.trash ? "restore" : "open-asset"}" ${id} aria-label="${ui.trash ? "Gendan " : "Åbn "}${escape(item.name)}">${thumbnail(item)}</button><div class="photo-detail"><strong>${escape(item.name)}</strong>${meta ? `<small>${escape(meta)}</small>` : ""}${ui.trash ? action("restore","Gendan","subtle-button",id) :
           `<label class="field">Bedømmelse<select data-rating="${escape(item.id)}">${[0,1,2,3,4,5].map(n=>`<option value="${n}" ${item.rating === n ? "selected" : ""}>${n || "Ingen"}</option>`).join("")}</select></label><div class="control-actions wrap">${action("move-folder","Flyt til mappe","subtle-button",id)}${action("delete-asset","Til papirkurv","subtle-button",id)}</div>`}</div></article>`;
-      }).join("") || '<p class="subtle">Ingen billeder i denne visning.</p>'}</div>`;
+      }).join("") || `<p class="subtle">${ui.trash?"Papirkurven er tom.":candidates.length?"Ingen billeder passer til filtrene. Prøv at rydde søgningen eller ændre filtrene.":"Biblioteket er tomt. Vælg Importér billeder for at tilføje et foto."}</p>`}</div>`;
   }
   function settings() {
     const size = project.assets.reduce((sum,item)=>sum+item.blob.size,0);
@@ -667,7 +700,7 @@
     <section>${heading("Lager og privatliv")}<p>${project.assets.length} originaler · ${decimal(size / 1024 / 1024,2)} MB${derivatives ? ` · ${decimal(derivatives / 1024 / 1024,2)} MB dekodede kopier` : ""}</p><p class="subtle">Originaler og historik lagres i browserens IndexedDB. Projektfilen kan flyttes til en anden installation.</p><div class="control-actions wrap">${action("save","Gem projekt","primary")}${action("open","Åbn projekt","subtle-button")}</div></section>
     <section>${heading("Farve og filformater")}<p class="subtle">RAW dekodes med LibRaw og HEIF med libheif. Studiet redigerer en 8-bit sRGB-kopi og bevarer originalens bytes. Kamerastøtte følger den lokale dekoder. CMYK og ICC-softproof er ikke implementeret.</p></section>
     <section>${heading("Genveje")}<dl class="metric-list"><div><dt>Kommandoer</dt><dd>Ctrl K</dd></div><div><dt>Fortryd / gentag</dt><dd>Ctrl Z / Ctrl Y</dd></div><div><dt>Sammenlign</dt><dd>B</dd></div><div><dt>Ren visning</dt><dd>F / Esc</dd></div><div><dt>Gem projekt</dt><dd>Ctrl S</dd></div></dl></section>
-    <section>${heading("AI-kilder")}<p class="subtle">Fjernelse, udvidelse og referencebaseret erstatning kan køre lokalt med MI-GAN. Egne ComfyUI-workflows er også tilgængelige.</p><label class="field">Lokal ComfyUI-port<input id="settings-port" type="number" min="1024" max="65535" value="${project.aiSource?.port || 8188}"></label></section>
+    <section>${heading("AI-kilder")}<p class="subtle">Fjernelse, udvidelse og erstatning ud fra en reference kan køre lokalt med MI-GAN. Du kan også bruge dine egne arbejdsgange fra ComfyUI.</p><label class="field">Lokal ComfyUI-port<input id="settings-port" type="number" min="1024" max="65535" value="${project.aiSource?.port || 8188}"></label></section>
     ${advanced.memoryPanel()}
     <section>${heading("Stilbibliotek")}<p class="subtle">Gem justeringer manuelt fra Historik og anvend dem som faste værdier.</p>
     ${project.styleMemory.map(preset=>`<div class="stack memory-row"><strong>${escape(preset.name)}</strong><small>${Object.entries(preset.values).map(([k,v])=>escape((sliders[k]?.[0] || k) + " " + decimal(v,2))).join(" · ") || "Neutrale indstillinger"}</small><div class="control-actions wrap">${action("apply-memory","Anvend på aktivt foto","subtle-button",`data-value="${escape(preset.id)}"`,!asset())}${action("edit-memory","Redigér","subtle-button",`data-value="${escape(preset.id)}"`)}${action("delete-memory","Slet","subtle-button",`data-value="${escape(preset.id)}"`)}</div></div>`).join("") || '<p>Ingen gemte valg.</p>'}</section></div>`;
@@ -739,7 +772,7 @@
     {key:"save",label:"Gem projekt",detail:"Opretter en projektfil med originaler og historik."},
     {key:"export",label:"Eksportér billedkopi",detail:"Åbner valg af format, størrelse og metadata."},
     {key:"skills",label:"Åbn billedfærdigheder",detail:"Viser de lokale, målestyrede billedfærdigheder."},
-    {key:"auto",label:"Beregn Auto",detail:"Måler billedet før og efter et lokalt Auto-forslag."},
+    {key:"auto",label:"Beregn automatisk forslag",detail:"Måler billedet før og efter en foreslået lokal rettelse."},
     {key:"portrait",label:"Åbn portrætstudio",detail:"Åbner portrætredigering og frilægning."},
     {key:"toolbox:lasso",label:"Lasso og udklip",detail:"Markér et motiv, fjern baggrunden eller lav et objektlag til et andet billede."},
     {key:"toolbox:shadow",label:"Fjern skygger",detail:"Se en lokal lyskorrektion og tilpas styrken."},
@@ -774,13 +807,13 @@
   function openExport() {
     if (!asset()) { notify("Importér først et billede."); return; }
     showModal("Eksportér billedkopi", `<form id="export-form" class="stack"><label class="field">Format<select name="format" data-autofocus><option value="image/jpeg">JPEG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select></label>
-      <label class="field">Længste side i pixels<input name="side" type="number" min="1" max="16384" placeholder="Original opløsning"></label>
+      <label class="field">Længste side i billedpunkter<input name="side" type="number" min="1" max="16384" placeholder="Original opløsning"></label>
       <label class="field">Kvalitet for JPEG og WebP<input name="quality" type="number" value="92" min="1" max="100"></label>
       <label class="inline-field"><input name="transparent" type="checkbox" checked> Bevar gennemsigtighed i PNG/WebP</label>
       <label class="inline-field"><input name="metadata" type="checkbox"> Bevar optagedato i JPEG (EXIF)</label>
       <p class="subtle">GPS udelades. JPEG får hvid baggrund. Ændringer bages ind i en kopi.</p>
-      <div class="control-actions wrap"><button type="submit" class="button primary">Download billedkopi</button>
-      <button type="submit" class="button subtle-button" name="proof" value="1">Download godkendelsesark</button>
+      <div class="control-actions wrap"><button type="submit" class="button primary">Hent billedkopi</button>
+      <button type="submit" class="button subtle-button" name="proof" value="1">Hent godkendelsesark</button>
       ${action("cancel-export","Stop","subtle-button")}</div><output id="export-progress" aria-live="polite"></output></form>`);
   }
   let exportController;
@@ -950,16 +983,16 @@
     showModal("Generativ redigering",`<form id="generation-form" class="stack">
       <label class="field">Opgave<select name="mode"><option>Fjern</option><option>Udvid</option><option>Erstat</option></select></label>
       <label class="field">Instruktion<textarea name="prompt" required maxlength="2500" rows="3" placeholder="Beskriv ændringen"></textarea></label>
-      <label class="field">ComfyUI-workflow i API-format<input name="workflow" type="file" accept=".json,application/json" required></label>
-      <label class="field">Separat maske som PNG, hvis workflowet bruger en<input name="mask" type="file" accept="image/png,.png"></label>
-      <p class="subtle">Denne funktion bruger et workflow, du selv har gjort klar i ComfyUI. Se anvisningerne i startguiden. Forbindelsen afprøves ved afsendelse.</p>
+      <label class="field">ComfyUI-arbejdsgang som API-JSON<input name="workflow" type="file" accept=".json,application/json" required></label>
+      <label class="field">PNG-maske, hvis arbejdsgangen bruger en<input name="mask" type="file" accept="image/png,.png"></label>
+      <p class="subtle">Vælg en arbejdsgang, du har gjort klar i ComfyUI. Se startvejledningen for at eksportere den. Forbindelsen afprøves ved afsendelse.</p>
       <button class="button primary" type="submit">Se hvad der sendes</button></form>`);
   }
   function localGeneration(mode = "remove", initialMask = null) {
     const item=asset(), target=project;
     if (!item) return;
     const snapshot=structuredClone(current());
-    return window.GlassLocalGeneration.open({item,mode,initialMask,showModal,closeModal,notify,render:options=>render(item,snapshot,options),
+    return window.GlassLocalGeneration.open({item,mode,initialMask,showModal,closeModal,notify,errorMessage,render:options=>render(item,snapshot,options),
       accept:async (blob,generation)=>{
         if(project!==target || !project.assets.includes(item) || item.deleted) throw Error("Åbn kildebilledets projekt, før resultatet gemmes.");
         const labels={remove:"fjernelse",extend:"udvidelse",replace:"erstatning"};
@@ -984,7 +1017,7 @@
     $("modal").classList.add("studio-portrait-modal");
     const session = portraitSession = {};
     portraitCleanup = window.GlassPortrait.mount($("studio-portrait-host"),{
-      initialMode,
+      initialMode,errorMessage,
       load:async()=>{
         let rendered;
         try { rendered=await render(source,base,{maxSide:null,format:"image/png"}); }
@@ -1012,15 +1045,19 @@
     if (!item) return;
     try {
       const file = data.get("workflow"), mask = data.get("mask");
-      if (file.size > 2_000_000) throw Error("Workflowet fylder mere end 2 MB.");
+      if (file.size > 2_000_000) throw Error("Arbejdsgangsfilen fylder mere end 2 MB.");
       const content = await file.text();
-      const workflow = JSON.parse(content);
+      let workflow;
+      try { workflow = JSON.parse(content); }
+      catch { throw Error("Arbejdsgangsfilen indeholder ikke gyldig JSON. Eksportér den igen fra ComfyUI som API-JSON."); }
       if (!workflow || !Object.values(workflow).every(node=>typeof node?.class_type==="string" && node.inputs) ||
-          !content.includes("GLASSLINE_INPUT") || !content.includes("GLASSLINE_PROMPT")) throw Error("Workflowet skal være API-JSON med GLASSLINE_INPUT og GLASSLINE_PROMPT.");
-      if (Boolean(mask.size) !== content.includes("GLASSLINE_MASK")) throw Error("Workflowets GLASSLINE_MASK og valget af maskefil skal stemme overens.");
+          !content.includes("GLASSLINE_INPUT") || !content.includes("GLASSLINE_PROMPT")) throw Error("Arbejdsgangen skal være i API-JSON med GLASSLINE_INPUT og GLASSLINE_PROMPT.");
+      const needsMask = content.includes("GLASSLINE_MASK");
+      if (Boolean(mask.size) !== needsMask) throw Error(needsMask ?
+        "Vælg en PNG-maske til GLASSLINE_MASK." : "Fjern maskefilen, eller vælg en arbejdsgang med GLASSLINE_MASK.");
       const port = project.aiSource?.port || 8188;
       generationPlan = {workflow,item,state:structuredClone(current()),mask:mask.size ? mask : null,prompt:data.get("prompt"),mode:data.get("mode"),port, projectId:project.id};
-      showModal("Godkend afsendelse til ComfyUI",`<dl class="metric-list"><div><dt>Modtager</dt><dd>127.0.0.1:${port}</dd></div><div><dt>Billedkopi</dt><dd>${escape(item.name)} som PNG uden metadata</dd></div><div><dt>Workflow</dt><dd>${escape(file.name)}</dd></div><div><dt>Maske</dt><dd>${escape(mask.size ? mask.name : "Ingen")}</dd></div><div><dt>Instruktion</dt><dd>${escape(data.get("prompt"))}</dd></div></dl><p>Brug kun workflows og modeller, du har gennemgået. ComfyUI kan køre brugerinstallerede noder.</p><div class="control-actions wrap">${action("send-generation","Godkend og kør","primary")}${action("close-modal","Annuller","subtle-button")}</div>`);
+      showModal("Godkend afsendelse til ComfyUI",`<dl class="metric-list"><div><dt>Modtager</dt><dd>127.0.0.1:${port}</dd></div><div><dt>Billedkopi</dt><dd>${escape(item.name)} som PNG uden metadata</dd></div><div><dt>Arbejdsgang</dt><dd>${escape(file.name)}</dd></div><div><dt>Maske</dt><dd>${escape(mask.size ? mask.name : "Ingen")}</dd></div><div><dt>Instruktion</dt><dd>${escape(data.get("prompt"))}</dd></div></dl><p>Brug arbejdsgange og modeller, du har gennemgået. ComfyUI kan køre brugerinstallerede noder.</p><div class="control-actions wrap">${action("send-generation","Godkend og kør","primary")}${action("close-modal","Annuller","subtle-button")}</div>`);
     } catch (error) { notify(errorMessage(error),true); }
   }
   async function generation() {
@@ -1033,7 +1070,7 @@
     const progress = $("generation-status");
     const call = async (target,options = {}) => {
       const response = await fetch(`/comfy/${plan.port}/${target}`,{...options,signal,headers:{"X-Glassline-Local":"1",...options.headers}});
-      if (!response.ok) throw Error((await response.text()).slice(0,470) || `ComfyUI svarede med ${response.status}.`);
+      if (!response.ok) throw Error(`ComfyUI afviste anmodningen (HTTP ${response.status}). Se ComfyUI for detaljerne.`);
       return response;
     };
     async function upload(blob,filename) {
@@ -1055,8 +1092,8 @@
       const workflow = JSON.parse(JSON.stringify(plan.workflow),(_,value)=>typeof value==="string" ?
         value.replace(/GLASSLINE_(INPUT|MASK|PROMPT)/g,tag=>replacements[tag]) : value);
       const queue = await (await call("prompt",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:workflow,client_id:id})})).json();
-      if (!queue.prompt_id) throw Error("ComfyUI accepterede ikke workflowet.");
-      progress.textContent = "Workflowet er sendt. Venter på billedet …";
+      if (!queue.prompt_id) throw Error("ComfyUI accepterede ikke arbejdsgangen.");
+      progress.textContent = "Arbejdsgangen er sendt. Venter på billedet …";
       for (let attempt=0;attempt<360;attempt++) {
         await new Promise(resolve=>setTimeout(resolve,1500));
         if (signal.aborted) break;
@@ -1064,14 +1101,14 @@
         if (history?.status?.status_str === "error") throw Error("Modellen rapporterede en fejl. Se ComfyUI for detaljerne.");
         const result = Object.values(history?.outputs || {}).flatMap(output=>output.images || [])[0];
         if (!result) {
-          if (history?.status?.completed) throw Error("Workflowet sluttede uden billedoutput. Tilføj en Save Image-node.");
+          if (history?.status?.completed) throw Error("Arbejdsgangen sluttede uden et billede. Tilføj noden Save Image i ComfyUI.");
           continue;
         }
         const query = new URLSearchParams({filename:result.filename,subfolder:result.subfolder||"",type:result.type||"output"});
         const blob = await (await call(`view?${query}`)).blob();
-        if (project.id !== plan.projectId) throw Error("Åbn projektet med kildebilledet igen, før du kører workflowet.");
+        if (project.id !== plan.projectId) throw Error("Åbn projektet med kildebilledet igen, før du kører arbejdsgangen.");
         const extension = ({"image/jpeg":"jpg","image/png":"png","image/webp":"webp"})[blob.type];
-        if (!extension) throw Error("Workflowet returnerede et billedformat, som studiet ikke kan indlæse.");
+        if (!extension) throw Error("ComfyUI leverede et billedformat, som studiet ikke kan åbne.");
         closeModal();
         await importFiles([new File([blob],`${baseName(plan.item.name)} · genereret.${extension}`,{type:blob.type})],
           {generated:true, sourceId:plan.item.id, generation:{mode:plan.mode,source:"ComfyUI",at:Date.now()}});
@@ -1316,7 +1353,7 @@
     };
     toolbox = window.StudioTools.mount({
       anchor:document.querySelector('.view-actions'),
-      snapshot:toolboxSnapshot, commit:toolboxCommit, notify,
+      snapshot:toolboxSnapshot, commit:toolboxCommit, notify,errorMessage,
       openModel(maskCanvas) {
         if (!stillCurrent(toolboxSource)) throw Error('Åbn værktøjskassen igen på det billede, du vil redigere.');
         return localGeneration('remove', maskCanvas);
@@ -1345,7 +1382,7 @@
         {label:'Importér billeder', run:handlers.import},
         {label:'Tone og lys', run:tab('tones')}, {label:'Farve', run:tab('color')},
         {label:'Beskæring og rotation', run:tab('shape')}, {label:'Penselmasker', run:tab('masks')},
-        {label:'Auto og færdigheder', run:() => setRoom('ai')},
+        {label:'Automatisk analyse og færdigheder', run:() => setRoom('ai')},
         {label:'Portrætstudio', run:() => setRoom('portrait')},
         {label:'Objektlag', run:() => {setRoom('portrait');handlers['studio-jump']('studio-objects');}},
         {label:'Bøger og design', run:() => setRoom('design')},
@@ -1486,7 +1523,7 @@
       localChannel=new BroadcastChannel("glassline-autosave-v2");
       localChannel.onmessage=event=>{
         if(event.data?.id!==tabId && !tabConflict) {
-          tabConflict=true;status("Autosave sat på pause i denne fane");notify("En anden fane har gemt. Gem en projektfil her, eller genindlæs fanen.");
+          tabConflict=true;status("Automatisk lagring er sat på pause i denne fane");notify("En anden fane har gemt. Gem en projektfil her, eller genindlæs fanen.");
         }
       };
     }

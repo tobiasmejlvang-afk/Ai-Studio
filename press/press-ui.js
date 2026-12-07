@@ -21,16 +21,16 @@
     pdfx4: "Valideret PDF/X-4",
   };
   const descriptions = {
-    "press-pdf": "Rasteriseret RGB-PDF ved målopløsningen, med slutformat og udfald.",
-    pdf: "PDF ved slutformatet til deling og almindelig udskrift.",
+    "press-pdf": "Rasteriseret RGB-PDF ved målopløsningen med færdigformat og udfald.",
+    pdf: "PDF i færdigformat til deling og almindelig udskrift.",
     proof: "Et oversigtsark med alle bogens sider.",
     png: "Den valgte side som RGB-billede ved målopløsningen.",
     jpg: "Den valgte side som RGB-billede ved målopløsningen.",
     zip: "PNG-sider, trykrapport og manifest til lokal farvekonvertering.",
     report: "Mål, billedopløsning og fund for alle sider uden billedfiler.",
-    "cmyk-pdf": "CMYK-konvertering med den valgte outputprofil. PDF’en indeholder trim-, udfalds- og sidebokse.",
+    "cmyk-pdf": "CMYK-konvertering med den valgte trykprofil. PDF’en angiver færdigformat, udfald og hele sidens mål.",
     "cmyk-tiff": "Én TIFF-fil pr. side med indlejret CMYK-profil, samlet med målene i en ZIP-fil.",
-    pdfx4: "CMYK-PDF med indlejret OutputIntent. En uafhængig lokal validator kontrollerer PDF/X-4 før download.",
+    pdfx4: "CMYK-PDF med indlejret trykprofil (OutputIntent). En uafhængig lokal kontrol afgør, om filen kan hentes som PDF/X-4.",
   };
   const fields = ["bleedMm", "safeMm", "gutterMm", "targetPpi", "minimumPpi"];
   const statusNames = {error:"Fejl", warning:"Advarsel", pass:"Gennemgået"};
@@ -42,11 +42,11 @@
   const dialogTemplate = `
     <header class="print-head">
       <div>
-        <p class="print-kicker">BØGER · TRYK OG UDGIVELSE</p>
-        <h2 id="book-press-title">Print &amp; Publishing Studio</h2>
+        <p class="print-kicker">BØGER</p>
+        <h2 id="book-press-title">Tryk og udgivelse</h2>
         <p class="print-book-name"></p>
       </div>
-      <button type="button" class="print-close" data-press="close" aria-label="Luk Print Studio" autofocus>×</button>
+      <button type="button" class="print-close" data-press="close" aria-label="Luk trykvisningen" autofocus>×</button>
     </header>
     <div class="print-main">
       <section class="print-proof" aria-labelledby="book-press-proof-title">
@@ -62,7 +62,7 @@
           <p data-press-info="preview" role="status"></p>
         </div>
         <div class="print-legend" aria-label="Hjælpelinjernes farver">
-          <span><i></i> Udfald</span><span><i></i> Trim</span><span><i></i> Sikkerhed</span>
+          <span><i></i> Udfald</span><span><i></i> Beskæringslinje</span><span><i></i> Sikkerhedsafstand</span>
         </div>
         <nav class="print-pages" aria-label="Vælg side til trykvisning"></nav>
       </section>
@@ -90,9 +90,9 @@
           <p id="book-press-description" class="print-note"></p>
           <p class="print-note" data-press-info="native"></p>
           <div class="print-icc" hidden>
-            <label>Outputprofil fra trykkeriet<input id="book-press-icc" name="icc" type="file" accept=".icc,.icm,application/vnd.iccprofile"></label>
+            <label>CMYK-profil fra trykkeriet<input id="book-press-icc" name="icc" type="file" accept=".icc,.icm,application/vnd.iccprofile"></label>
             <label>Gengivelsesmetode<select name="intent"><option value="relative">Relativ kolorimetrisk</option><option value="perceptual">Perceptuel</option></select></label>
-            <p class="print-note">Profilen læses af den lokale printmotor og gemmes ikke med projektet.</p>
+            <p class="print-note">Den lokale trykmotor læser profilen under eksporten.</p>
           </div>
           <label class="print-review" hidden><input name="reviewed" type="checkbox"> Jeg har gennemgået fundene til denne eksport.</label>
           <div class="print-actions">
@@ -137,52 +137,55 @@
       return {...status, formats};
     } catch (error) {
       if (signal.aborted) throw error;
-      return {formats:[],message:"Den lokale printmotor svarer ikke. RGB-eksport er tilgængelig."};
+      return {formats:[],message:"Den lokale trykmotor svarer ikke. RGB-eksport er tilgængelig."};
     }
   }
 
   async function exportNative(project, options, report, format, icc, intent, progress, signal) {
-    if (!icc || icc.size < 128 || icc.size > 16 * 1024 ** 2) throw Error("Vælg en ICC-/ICM-outputprofil mellem 128 B og 16 MB.");
+    if (!icc || icc.size < 128 || icc.size > 8 * 1024 ** 2) throw Error("Vælg en CMYK-profil i ICC- eller ICM-format mellem 128 byte og 8 MiB.");
     const rendered = await E.exportBook(project, {...options, format:"zip", preflight:report});
-    progress("Den lokale printmotor konverterer siderne …");
+    progress("Den lokale trykmotor konverterer siderne …");
     const response = await fetch("./press-export", {
       method:"POST", signal,
       headers:{"content-type":"application/octet-stream", "x-bisse-press":"1",
         "x-bisse-press-icc-length":String(icc.size), "x-bisse-press-format":format, "x-bisse-press-intent":intent},
       body:new Blob([icc, rendered.blob]),
+    }).catch(error => {
+      if (signal.aborted) throw error;
+      throw Error("Kunne ikke oprette forbindelse til den lokale trykmotor.");
     });
     if (!response.ok) {
       const detail = await response.json().catch(() => null);
-      throw Error(detail?.message || `Den lokale printmotor returnerede HTTP ${response.status}.`);
+      throw Error(detail?.message || `Den lokale trykmotor svarede med HTTP-status ${response.status}.`);
     }
     const expectedType = format === "cmyk-tiff" ? "application/zip" : "application/pdf";
     if (response.headers.get("content-type")?.split(";")[0] !== expectedType) {
-      throw Error("Den lokale printmotor returnerede en fil i et uventet format.");
+      throw Error("Den lokale trykmotor leverede en fil i et uventet format.");
     }
     const blob = await response.blob();
     const signature = new Uint8Array(await blob.slice(0,5).arrayBuffer());
     const expectedSignature = format === "cmyk-tiff" ? [80,75,3,4] : [37,80,68,70,45];
     if (expectedSignature.some((byte,index) => signature[index] !== byte)) {
-      throw Error("Filen fra den lokale printmotor kunne ikke genkendes.");
+      throw Error("Filen fra den lokale trykmotor kunne ikke genkendes.");
     }
     const title = slug(project.title);
     if (format === "pdfx4") {
       const validator = response.headers.get("x-bisse-pdfx-validator");
       const expected = response.headers.get("x-bisse-pdfx-sha256")?.toLowerCase();
       if (!validator || !/^[0-9a-f]{64}$/.test(expected || "")) {
-        throw Error("Validatorens kvittering mangler. PDF/X-4 blev ikke hentet.");
+        throw Error("Kvitteringen fra PDF/X-4-kontrollen mangler.");
       }
       const bytes = await blob.arrayBuffer();
       const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
       const verified = [...digest].map(byte => byte.toString(16).padStart(2, "0")).join("");
-      if (verified !== expected) throw Error("PDF/X-4 stemmer ikke med validatorens kvittering.");
+      if (verified !== expected) throw Error("PDF/X-4-filen stemmer ikke med kvitteringen fra kontrollen.");
       return {blob,name:`${title}-PDF-X4.pdf`,note:`Valideret PDF/X-4 · ${validator}. Filen er hentet.`};
     }
     return {blob,name:format === "cmyk-tiff" ? `${title}-CMYK-TIFF.zip` : `${title}-CMYK.pdf`};
   }
 
   function open(layout, ctx, onClose) {
-    if (!P || !E || !adapter) { ctx.notify("Print Studio kunne ikke indlæses.", true); return; }
+    if (!P || !E || !adapter) { ctx.notify("Trykvisningen kunne ikke indlæses.", true); return; }
     if (document.getElementById("book-press-dialog")) return;
     const dialog = document.createElement("dialog");
     dialog.id = "book-press-dialog";
@@ -245,8 +248,8 @@
         (!nativeFormats.includes(selected) || capabilities.formats.includes(selected)) ? selected : "press-pdf";
       const validator = capabilities.validator;
       const note = capabilities.formats.includes("pdfx4") ?
-        `PDF/X-4-validator: ${validator.name}${validator.version ? ` ${validator.version}` : ""}.`
-        : nativeHost && capabilities.formats.length ? "PDF/X-4 kræver en tilgængelig, uafhængig validator."
+        `PDF/X-4-kontrol med ${validator.name}${validator.version ? ` ${validator.version}` : ""}.`
+        : nativeHost && capabilities.formats.length ? "PDF/X-4 kræver et tilgængeligt, uafhængigt kontrolværktøj."
           : capabilities.message;
       info("native", note || "");
       exportState();

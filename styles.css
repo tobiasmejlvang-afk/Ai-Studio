@@ -242,7 +242,7 @@ body.clean-mode .view-actions, body.clean-mode #zoom-range, body.clean-mode .zoo
 .is-clean .view-actions, .is-clean #zoom-range, .is-clean .zoom-actions label, .is-clean #zoom-label { visibility: hidden; }
 body.clean-mode .viewer-labels, body.clean-mode .split-line, body.clean-mode .split-range, body.clean-mode .image-overlay, body.clean-mode #brush-surface,
 .is-clean .viewer-labels, .is-clean .split-line, .is-clean .split-range, .is-clean .image-overlay, .is-clean #brush-surface { display: none !important; }
-@media (max-width: 1195px) {
+@media (max-width: 1280px) {
   .topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; }
   .room-nav { gap: 1px; }
   .room-nav button { padding-inline: 8px; }

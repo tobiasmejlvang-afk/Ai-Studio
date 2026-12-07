@@ -72,7 +72,7 @@
         <p class="subtle">Bekræft underlaget manuelt, hvis motivets fod hviler på en flade, som er svær at aflæse. 0 % slår skyggen fra.</p>
       </div>
       <output id="local-form-error" aria-live="polite"></output>
-      <div class="control-actions wrap"><button type="submit" class="button primary">Gennemse generering</button>${button("generate-comfy","ComfyUI-workflow")}</div>
+      <div class="control-actions wrap"><button type="submit" class="button primary">Gennemse generering</button>${button("generate-comfy","ComfyUI-arbejdsgang")}</div>
       </form>`);
     const form=$("local-generation-form");
     const overlay=$("local-generation-mask");
@@ -350,7 +350,7 @@
       }
       throw Error("Den lokale model overskred ventetiden.");
     } catch(error) {
-      if(!signal.aborted) ui.showModal("Lokal beregning stoppet",`<p role="alert">${safe(error.message)}</p><div class="control-actions">${button("local-generation-back","Tilbage til maske")}${button("close-modal","Luk")}</div>`);
+      if(!signal.aborted) ui.showModal("Lokal beregning mislykkedes",`<p role="alert">${safe(ui.errorMessage?.(error) || error?.message || "Prøv igen med en mindre maske.")}</p><div class="control-actions">${button("local-generation-back","Tilbage til maske")}${button("close-modal","Luk")}</div>`);
     } finally {current.running=false;}
   }
   async function open(ui) {
@@ -366,7 +366,7 @@
       if(signal.aborted) return;
       current.model=model;
       if(!model.ready) {
-        ui.showModal("Lokal model er ikke klar",`<p role="status">${safe(model.detail||"Installér den lokale model efter startvejledningen.")}</p><div class="control-actions wrap">${button("local-generation-reload","Kontrollér igen")}${button("generate-comfy","ComfyUI-workflow")}</div>`);
+        ui.showModal("Lokal model er ikke klar",`<p role="status">${safe(model.detail||"Installér den lokale model efter startvejledningen.")}</p><div class="control-actions wrap">${button("local-generation-reload","Kontrollér igen")}${button("generate-comfy","ComfyUI-arbejdsgang")}</div>`);
         return;
       }
       const result=await ui.render({maxSide:1024,format:"image/png",signal});
@@ -396,7 +396,7 @@
       renderForm(current);
       if (ui.initialMask) await prepare(current,$("local-generation-form"));
     } catch(error) {
-      if(!current.abort.signal.aborted) ui.showModal("Lokal model kunne ikke åbnes",`<p role="alert">${safe(error.message)}</p>${button("local-generation-reload","Kontrollér igen")}`);
+      if(!current.abort.signal.aborted) ui.showModal("Lokal model kunne ikke åbnes",`<p role="alert">${safe(ui.errorMessage?.(error) || error?.message || "Kontrollér den lokale server, og prøv igen.")}</p>${button("local-generation-reload","Kontrollér igen")}`);
     }
   }
   document.addEventListener("click",event=>{
@@ -419,7 +419,7 @@
       current.ui.accept(current.result,{mode:plan.mode,transition:plan.transition,engine:current.model.engine,width:plan.width,height:plan.height,
         ...(plan.mode==="replace" && plan.transition==="studio" ? {shadowStrength:plan.shadowStrength,shadowSurface:plan.shadowSurface} : {})}).catch(error=>{
         current.accepting=false;
-        current.ui.notify(error.message,true);
+        current.ui.notify(current.ui.errorMessage?.(error) || error?.message || "Resultatet kunne ikke gemmes.",true);
         event.target.disabled=false;
       });
     }

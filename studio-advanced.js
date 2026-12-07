@@ -4,13 +4,14 @@
   const percent = value => new Intl.NumberFormat("da-DK",{style:"percent",maximumFractionDigits:1}).format(value);
   const numeric = (value, digits = 2) => new Intl.NumberFormat("da-DK",{maximumFractionDigits:digits}).format(value);
   const metrics = {midtone:"Mellemtone",highlightClip:"Klippede højlys",shadowClip:"Dybe skygger",noise:"Estimeret støj",
-    chroma:"Farveintensitet",spread:"Tonespænd",visible:"Synlige pixels"};
+    chroma:"Farveintensitet",spread:"Tonespænd",visible:"Synlige billedpunkter"};
   const button = (operation,label,style="",value="") => `<button type="button" class="button ${style}" data-studio-action="${operation}" data-value="${escape(value)}">${escape(label)}</button>`;
   const select = (section,key,label,value,options) => `<label class="field">${label}<select id="studio-${section}-${key}" data-studio-${section}="${key}">
     ${options.map(([id,text])=>`<option value="${id}" ${String(id)===String(value)?"selected":""}>${text}</option>`).join("")}</select></label>`;
   const check = (section,key,label,value) => `<label class="inline-field"><input type="checkbox" id="studio-${section}-${key}" data-studio-${section}="${key}" ${value?"checked":""}> ${label}</label>`;
 
   function create(ctx) {
+    const reason = error => ctx.errorMessage?.(error) || error?.message || "Handlingen mislykkedes.";
     let preferences;
     try { preferences = Intelligence.settings(JSON.parse(localStorage.getItem("bisse-studio-options") || "{}")); }
     catch { preferences = Intelligence.settings(); }
@@ -88,16 +89,16 @@
         const warnings = [...(plan.risks || []),...(review.risks || [])].some(risk=>risk.level === "warning");
         busy = null;
         if (changed && preferences.auto === "verified" && review.status === "improved" && !warnings) {
-          ctx.commit(task.item,candidate.state,"Auto · målt forbedring");
+          ctx.commit(task.item,candidate.state,"Automatisk rettelse · målt forbedring");
           report = {...task,base:ctx.current(),plan,review,applied:true,match};
           focusStatus("Den målte forbedring er anvendt.");
         } else {
           report = {...task,plan,review,match};
-          if (changed) preview = {...task,state:candidate.state,info,remember:false,beforeLabel:"Før Auto",afterLabel:"Med Auto"};
+          if (changed) preview = {...task,state:candidate.state,info,remember:false,beforeLabel:"Før automatisk rettelse",afterLabel:"Med automatisk rettelse"};
         }
         renderUI();
       } catch (error) {
-        if (completed(task) && !isCancelled(error)) { focusStatus(error.message,true);busy=null;renderUI(); }
+        if (completed(task) && !isCancelled(error)) { focusStatus(reason(error),true);busy=null;renderUI(); }
       } finally {
         if (busy === task) {busy=null;renderUI();}
       }
@@ -121,9 +122,9 @@
       const rows = Object.entries(labels).filter(([key,value])=>metrics[key] && Number.isFinite(value.before) && Number.isFinite(value.after));
       const remembered = result?.match?.matches || [];
       return `<section class="inspector-section studio-section" id="studio-auto">
-        <h3 class="section-title">Auto og kontrolmåling</h3>
+        <h3 class="section-title">Automatisk analyse og kontrolmåling</h3>
         <p>Analyserer den aktuelle redigering, afprøver et forslag og måler billedet igen.</p>
-        <div class="control-actions wrap">${working ? button("cancel","Stop måling","subtle-button") : button("auto","Beregn Auto","primary")}</div>
+        <div class="control-actions wrap">${working ? button("cancel","Stop måling","subtle-button") : button("auto","Beregn automatisk forslag","primary")}</div>
         ${working ? '<p role="status">Måler billedet før og efter …</p>' : ''}
         ${result ? `<div class="studio-review" aria-live="polite">
           <strong>${escape(result.review.summary || result.plan.summary)}</strong>
@@ -133,7 +134,7 @@
           ${evidenceList(result.plan.evidence,true)}
           ${evidenceList([...(result.plan.risks || []),...(result.review.risks || [])])}
           ${current?.kind === "auto" ? `<div class="control-actions wrap">
-            ${button("apply","Anvend Auto","primary")}
+            ${button("apply","Anvend forslaget","primary")}
             ${button("compare","Før/efter","subtle-button")}
             ${button("cancel","Luk forslag","subtle-button")}</div>
             ${readMemory().enabled ? check("option","remember","Lær af dette valg ved anvendelse",current.remember) : ""}` : ""}
@@ -156,7 +157,7 @@
         if (example) { writeMemory(profile);focusStatus("Valget er gemt i hukommelsen."); }
         else focusStatus("Der er ingen målbar tone- eller farvejustering i trinnet.");
       } catch(error) {
-        if (completed(task) && !isCancelled(error)) focusStatus(error.message,true);
+        if (completed(task) && !isCancelled(error)) focusStatus(reason(error),true);
       } finally {
         if (busy === task) {busy=null;renderUI();}
       }
@@ -177,7 +178,7 @@
           else focusStatus("Den aktuelle redigering ligger ved justeringens grænse.");
         }
       } catch(error) {
-        if (completed(task) && !isCancelled(error)) focusStatus(error.message,true);
+        if (completed(task) && !isCancelled(error)) focusStatus(reason(error),true);
       } finally {
         if (busy === task) {busy=null;renderUI();}
       }
@@ -203,7 +204,7 @@
           <div class="control-actions wrap">${button("apply","Anvend stil","primary")}${button("compare","Før/efter","subtle-button")}${button("cancel","Luk forslag","subtle-button")}</div></div>` : ""}
         ${notice ? `<p class="subtle" role="status">${escape(notice)}</p>` : ""}
         <details><summary>${profile.examples.length} gemte valg og indstillinger</summary>
-          ${check("memory","useInAuto","Brug lignende valg i Auto",profile.useInAuto)}
+          ${check("memory","useInAuto","Brug lignende valg i automatiske forslag",profile.useInAuto)}
           ${select("memory","minimum","Minimum lignende valg",profile.minimum,[[2,"2"],[3,"3"],[4,"4"],[5,"5"],[6,"6"]])}
           <ul class="studio-memory-list">${examples || "<li>Hukommelsen er tom.</li>"}</ul>
         </details>
@@ -231,7 +232,7 @@
         stageObject({...task,resource:{id,blob:photo.blob}},{id,name:file.name.replace(/\.[^.]+$/,"").slice(0,80),x:50,y:50,scale:30,opacity:100,rotate:0});
         return true;
       } catch(error) {
-        if (completed(task) && !isCancelled(error)) focusStatus(error.message,true);
+        if (completed(task) && !isCancelled(error)) focusStatus(reason(error),true);
         return false;
       } finally {
         if (busy === task) {busy=null;renderUI();}
@@ -280,7 +281,7 @@
     function apply() {
       const current = active();
       if (!current) return;
-      const labels = {object:"Objektlag",auto:"Auto · gennemset forslag",memory:"Stil fra hukommelse"};
+      const labels = {object:"Objektlag",auto:"Automatisk rettelse · gennemset forslag",memory:"Stil fra hukommelse"};
       if (current.remember && current.info) {
         const profile = readMemory();
         if (Intelligence.learn(profile,{id:ctx.uuid(),source:current.item.id,title:labels[current.kind],before:current.base,after:current.state,info:current.info}))
@@ -298,7 +299,7 @@
       const p=preferences;
       return `<section class="studio-settings"><h3 class="section-title">Personligt arbejdsområde</h3>
         <p class="subtle">Gemmes på denne enhed og bruges i alle dine projekter.</p>
-        ${select("pref","home","Arbejdsrum ved opstart",p.home,[["edit","Redigering"],["library","Bibliotek"],["ai","AI-studie"],["portrait","Portræt"],["design","Bøger og design"],["batch","Batch"]])}
+        ${select("pref","home","Arbejdsrum ved opstart",p.home,[["edit","Redigering"],["library","Bibliotek"],["ai","AI-studie"],["portrait","Portræt"],["design","Bøger og design"],["batch","Seriebehandling"]])}
         ${select("pref","density","Afstand mellem værktøjer",p.density,[["normal","Normal"],["compact","Kompakt"],["touch","Store berøringsmål"]])}
         ${select("pref","accent","Fremhævelsesfarve",p.accent,[["copper","Standard"],["amber","Rav"],["glacier","Isblå"]])}
         ${select("pref","scale","Tekststørrelse i værktøjerne",p.scale,[[90,"90 %"],[100,"100 %"],[110,"110 %"],[125,"125 %"]])}
@@ -308,7 +309,7 @@
         ${select("pref","split","Startposition for før/efter",p.split,[[25,"25 %"],[35,"35 %"],[50,"50 %"],[65,"65 %"],[75,"75 %"]])}
         ${check("pref","filmstrip","Vis filmstrimlen",p.filmstrip)}
         ${check("pref","reducedMotion","Reducér bevægelse",p.reducedMotion)}
-        ${select("pref","auto","Når jeg trykker Auto",p.auto,[["preview","Vis altid kontrol og forslag"],["verified","Anvend målt forbedring uden advarsler"]])}
+        ${select("pref","auto","Når jeg beregner automatiske forslag",p.auto,[["preview","Vis altid kontrol og forslag"],["verified","Anvend målte forbedringer, når der ikke er advarsler"]])}
         ${button("reset-settings","Nulstil arbejdsområdet","subtle-button")}
       </section>`;
     }

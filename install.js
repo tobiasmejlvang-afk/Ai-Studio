@@ -26,13 +26,15 @@
   }
   const panel = document.createElement('details');
   panel.id = 'bisse-pwa';
-  panel.innerHTML = `<summary>App · PWA</summary><div class="pwa-panel">
+  panel.innerHTML = `<summary>App og opdateringer</summary><div class="pwa-panel">
     <p id="pwa-status" role="status" aria-live="polite"></p><p id="pwa-ai"></p>
     <button id="pwa-install" type="button">Installér app</button>
     <button id="pwa-check" type="button">Kontrollér opdatering</button>
     <button id="pwa-save" type="button" hidden>Gem projekt før opdatering</button>
     <p id="pwa-help" aria-live="polite"></p></div>`;
-  document.body.append(panel);
+  const footer = document.querySelector('.statusbar');
+  if (footer) footer.before(panel);
+  else document.body.append(panel);
   const el = id => document.getElementById(id);
   const status = () => ({installed:standalone(),prompt:!!installEvent,offline:verified?'klar':phase,waiting});
   function render() {
@@ -42,8 +44,8 @@
     el('pwa-status').textContent = waiting ? 'Ny version er klar. Gem projektet, luk alle studiets faner og appvinduer på denne enhed, og åbn igen.'
       : verified ? 'Offline-cache klar · '+(navigator.onLine?'netværk tilgængeligt':'offline')
       : phase==='utilgængelig' ? 'Offlineinstallation er utilgængelig. Kontrollér server, lager og sikker forbindelse.'
-      : 'Klargør offline-cache til 1.8 …';
-    el('pwa-ai').textContent = 'Auto-markering og lyskorrektion kører på enheden. MI-GAN og RAW/HEIF kræver din lokale studioserver.';
+      : 'Klargør indhold til offlinebrug …';
+    el('pwa-ai').textContent = 'Automatisk motivmarkering og lyskorrektion kører på enheden. MI-GAN og RAW/HEIF kræver den lokale studioserver.';
     document.dispatchEvent(new Event('studio-install'));
   }
   async function prompt() {
@@ -80,7 +82,7 @@
     channel.port1.onmessage = ({data}) => {
       clearTimeout(timer);channel.port1.close();
       if (verification!==current) return;
-      verified = typeof data?.release === 'string' && data.release.startsWith('1.8-pwa-');
+      verified = typeof data?.release === 'string' && data.release.startsWith('1.9-pwa-');
       render();
     };
     try { worker.postMessage({type:'BISSE_OFFLINE_VERSION'},[channel.port2]); }

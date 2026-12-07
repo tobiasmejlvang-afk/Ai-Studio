@@ -2,13 +2,13 @@
   "id": "./",
   "name": "Bisse’s Ai Studio",
   "short_name": "Bisse’s Studio",
-  "description": "Bisse’s Ai Studio 1.7 med lokal motivmarkering, lyskorrektion, portrætter, fotobøger og batch.",
+  "description": "Bisse’s Ai Studio 1.9 med lokal billedredigering, portrætter, seriebehandling, fotobøger og trykeksport.",
   "lang": "da",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#1a1b1b",
-  "theme_color": "#252626",
+  "background_color": "#121315",
+  "theme_color": "#25272b",
   "categories": [
     "photo",
     "productivity"

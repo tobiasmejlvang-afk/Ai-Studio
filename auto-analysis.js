@@ -78,7 +78,7 @@
     const sample = snapshot(info), facts = [], risks = [], delta = {};
     if (!sample || sample.visible < .08) {
       return {patch:{}, meaningful:false, styleUsed:false, evidence:facts,
-        summary:"Der er for få synlige pixels til en automatisk rettelse.",
+        summary:"Der er for få synlige billedpunkter til en automatisk rettelse.",
         risks:[risk("low-coverage","warning","Der skal være et større synligt billedområde for at vurdere en samlet rettelse.")]};
     }
 
@@ -111,7 +111,7 @@
       const strength = ((highTone - .87) * 120 + highlightClip * 81) * (alreadyDimming ? .40 : 1);
       delta.highlights = -clamp(strength,5,partlyTransparent || alreadyDimming ? 12 : 27);
     }
-    if (highlightClip > .015) risks.push(risk("source-clip","note",`${percent(highlightClip)} af de synlige pixels rammer toppen i mindst én farvekanal. Allerede klippede detaljer kan ikke genskabes.`));
+    if (highlightClip > .015) risks.push(risk("source-clip","note",`${percent(highlightClip)} af de synlige billedpunkter rammer toppen i mindst én farvekanal. Allerede klippede detaljer kan ikke genskabes.`));
     if (shadowClip > .08) risks.push(risk("source-black","note",`${percent(shadowClip)} af de synlige toner ligger tæt på sort. Et løft kan gøre området lysere, men kan ikke genskabe manglende detaljer.`));
     if (delta.highlights || highlightClip > .005) facts.push(evidence("clipping","Spillerum i højlys",`99-procentilen ligger ved ${percent(highTone)}, og ${percent(highlightClip)} har en kanal ved højlysgrænsen.`,delta.highlights ? ["highlights"] : []));
 
@@ -162,7 +162,7 @@
 
   function review(beforeInfo, afterInfo, proposal) {
     const before = snapshot(beforeInfo), after = snapshot(afterInfo);
-    if (!before || !after) return {status:"unavailable", score:0, evidence:[], risks:[], measurements:{}, summary:"Før og efter kan ikke vurderes ud fra de tilgængelige pixels."};
+    if (!before || !after) return {status:"unavailable", score:0, evidence:[], risks:[], measurements:{}, summary:"Før og efter kan ikke vurderes ud fra de tilgængelige billedpunkter."};
     const patch = proposal?.patch || {}, facts = [], risks = [];
     const measurements = Object.fromEntries(["midtone","highlightClip","shadowClip","noise","chroma","spread","visible"].map(key=>{
       const a = before[key], b = after[key];
