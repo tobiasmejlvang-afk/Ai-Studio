@@ -933,6 +933,7 @@
     let layerId = '';
     let drag;
     let exportTask;
+    let closePrint;
     let progress = '';
     let template = designModes[layout?.mode]?.template || 'cover';
     let paintId = 0;
@@ -1035,11 +1036,13 @@
       const allowMore = layout.mode !== 'poster' && layout.pages.length < 24;
       const pageIndex = layout.pages.indexOf(current);
       const bleedMm = layout.bleedMm ?? 3;
+      const bleedOptions = [...new Set([0, 3, 5, bleedMm])].sort((a, b) => a - b);
       const layerInput = (key, title) => `<label>${title} (%) <input type="number" min="${key === 'w' || key === 'h' ? 1 : 0}" max="100" step="1" value="${integer(layer[key] * 100)}" data-layer="${key}"></label>`;
       container.innerHTML = `
         <div class="room-page design-room">
           <header class="room-heading"><div><p class="room-kicker">LAYOUT</p><h2>${mode.title}</h2><p>${mode.description}</p></div>
-            <div class="room-actions"><button type="button" data-design="new-layout"${disabled}>Nyt layout</button></div>
+            <div class="room-actions"><button type="button" data-design="new-layout"${disabled}>Nyt layout</button>
+              <button type="button" class="room-primary" data-design="print"${disabled}>Print &amp; Publishing Studio</button></div>
           </header>
           <div class="room-section design-format">
             <label>Titel<input data-layout="name" value="${safe(layout.name)}" maxlength="100"></label>
@@ -1097,12 +1100,12 @@
             </div>
             <p class="room-hint">Almindelig PDF samler siderne i RGB uden udfald. Prøvearket viser alle sider på ét ark.</p>
             <fieldset class="design-print"><legend>Til tryk</legend>
-              <label>Udfald pr. kant<select data-layout="bleedMm"${disabled}>${[0, 3, 5].map((mm) => `<option value="${mm}"${mm === bleedMm ? ' selected' : ''}>${mm} mm</option>`).join('')}</select></label>
+              <label>Udfald pr. kant<select data-layout="bleedMm"${disabled}>${bleedOptions.map((mm) => `<option value="${mm}"${mm === bleedMm ? ' selected' : ''}>${mm} mm</option>`).join('')}</select></label>
               <p class="room-hint" data-design-print-size>Færdigformat ${format.w} × ${format.h} mm · Fil med udfald ${format.w + bleedMm * 2} × ${format.h + bleedMm * 2} mm.</p>
               <div class="room-actions">${['print-pdf', 'print', 'print-zip'].map((id) =>
                 `<button data-design-export="${id}"${disabled}>${designActions[id]}</button>`).join('')}
               </div>
-              <p class="room-hint">Tryk-PDF er rasteriseret RGB med trim- og udfaldsbokse. PNG-filerne er i sRGB. Tomme billedfelter viser sidens baggrund i eksporten. CMYK og PDF/X er ikke tilgængelige.</p>
+              <p class="room-hint">Hurtig eksport af tryk-PDF og tryksider i RGB. Åbn Print &amp; Publishing Studio for sidekorrektur, trykkontrol og lokale CMYK-formater.</p>
             </fieldset>
             ${exportTask ? '<button data-design="cancel-export">Stop eksport</button>' : ''}
             <p role="status" data-design-status>${safe(progress)}</p>
@@ -1156,6 +1159,17 @@
         draft = null;
         draw();
         container.querySelector('[data-design="new-layout"]')?.focus();
+        return;
+      }
+      if (design === 'print') {
+        if (!window.BissePrintStudio) { ctx.notify('Print Studio kunne ikke indlæses.', true); return; }
+        closePrint = window.BissePrintStudio.open(layout, ctx, (saved) => {
+          closePrint = null;
+          if (saved) {
+            draw();
+            container.querySelector('[data-design="print"]')?.focus();
+          }
+        });
         return;
       }
       if (exportType && !exportTask) {
@@ -1316,6 +1330,7 @@
 
     const pointerTypes = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'];
     views.set(container, { draw, dispose: () => {
+      closePrint?.();
       container.removeEventListener('click', click);
       container.removeEventListener('change', change);
       container.removeEventListener('submit', submit);

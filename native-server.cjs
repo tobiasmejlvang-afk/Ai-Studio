@@ -295,4 +295,4 @@ function nativeRoutes({lan,port,secure=false}) {
     return true;
   };
 }
-module.exports = {nativeRoutes};
+module.exports = {nativeRoutes, nativePython:python};

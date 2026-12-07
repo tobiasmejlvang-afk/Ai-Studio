@@ -1,17 +1,17 @@
-# Bisse’s Ai Studio 1.7
+# Bisse’s Ai Studio 1.8
 
-Dansk billedstudio med lokal redigering, billedanalyse, portrætværktøjer, objektlag, fotobøger, scrapbøger og batch. Version 1.7 tilføjer værktøjskasse med lasso, lokal motivmaske og flere retouchværktøjer.
+Dansk billedredigering på Windows og tablet. Vælg **Redigering → Værktøjskasse** for lasso, motivmarkering, skygger og refleksioner. Åbn **AI-studie** for målte billedforslag og **Bøger** for foto- og scrapbøger. **Ctrl+K** søger efter en handling.
 
-## Installér eller opdatér
+Åbn **Bøger → Print & Publishing** i en eksisterende bog for trykkontrol, korrektur og eksport. Den lokale Windows-udgave kan skrive CMYK-PDF, CMYK-TIFF og PDF/X-4 med din trykkeriprofil. [Tryk og farve](quality/1.8/TRYK-OG-FARVE.md) · [Teststatus for 1.8](quality/1.8/Teststatus.md)
 
-- **Installér webappen.** Åbn appen og vælg **App · PWA → Installér app** eller browserens installationsmenu. Vent på **Offline-cache klar**, før du prøver uden netforbindelse. [Åbn webappen](https://tobiasmejlvang-afk.github.io/Ai-Studio/)
-- **Opdatér en installeret webapp.** Gem arbejdet, og luk alle appvinduer og browserfaner med studiet. Åbn appen igen med internet på samme adresse. Under **App · PWA** kan du kontrollere version og offline-cache. Dine projekter og indstillinger følger browserprofilen og den eksisterende adresse.
-- **Windows-udgaven.** Hent Windows-pakken fra releasen for lokal RAW, HEIF og MI-GAN. Den bruger Node.js, Python 3.12 x64 og Microsofts Visual C++-runtime. Opdateringsscriptet kan installere 1.7 i din eksisterende programmappe. [Opdatér Windows-udgaven](OPDATERING-1.7.md) · [GitHub-release](https://github.com/tobiasmejlvang-afk/Ai-Studio/releases/tag/v1.7)
+| Kom i gang | Find det her |
+| --- | --- |
+| Start studiet | [Start her](START-HER.md) |
+| Installér, opdatér, brug S Pen eller flyt et projekt | [Installations- og brugervejledning](INSTALLATION.md) |
+| Se hvad der kom med fra 1.4.2 og 1.6 | [Versionsgennemgang](VERSION-1.7.md) |
+| Gentag prøverne eller se deres begrænsninger | [Teststatus](TESTSTATUS.md) |
+| Se modeller, komponenter og ophav | [Tredjepart](TREDJEPART.md) |
 
-Gem en flytbar `.bisse`-kopi af dit projekt før en større opdatering. Webpakken til egen HTTPS-vært ligger også på releasen. [Installation og tilbagerulning](INSTALLATION.md)
+På Windows starter du **Start-Windows.cmd** fra den udpakkede mappe. **Start-Tablet.ps1** giver din Galaxy adgang via privat HTTPS med login. Du kan også bruge den separate statiske webpakke på din egen HTTPS-adresse. Efter første fulde cacheinstallation ligger både billedmotoren og motivmodellen på enheden.
 
-## Kilde og test
-
-- [Teststatus fra 1.7-pakken](TESTSTATUS.md)
-- [Billedkredit og licenser](TREDJEPART.md)
-- [Model og runtime](notices/OPRINDELSE.md)
+**Gem projekt** henter en flytbar `.bisse` med originaler og redigeringer. **Eksportér** henter det færdige billede. Ved et versionsskift bør du først gemme projektet i den version, hvor du sidst redigerede det.

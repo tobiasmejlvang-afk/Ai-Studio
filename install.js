@@ -42,7 +42,7 @@
     el('pwa-status').textContent = waiting ? 'Ny version er klar. Gem projektet, luk alle studiets faner og appvinduer på denne enhed, og åbn igen.'
       : verified ? 'Offline-cache klar · '+(navigator.onLine?'netværk tilgængeligt':'offline')
       : phase==='utilgængelig' ? 'Offlineinstallation er utilgængelig. Kontrollér server, lager og sikker forbindelse.'
-      : 'Klargør offline-cache til 1.7 …';
+      : 'Klargør offline-cache til 1.8 …';
     el('pwa-ai').textContent = 'Auto-markering og lyskorrektion kører på enheden. MI-GAN og RAW/HEIF kræver din lokale studioserver.';
     document.dispatchEvent(new Event('studio-install'));
   }
@@ -80,7 +80,7 @@
     channel.port1.onmessage = ({data}) => {
       clearTimeout(timer);channel.port1.close();
       if (verification!==current) return;
-      verified = typeof data?.release === 'string' && data.release.startsWith('1.7-pwa-');
+      verified = typeof data?.release === 'string' && data.release.startsWith('1.8-pwa-');
       render();
     };
     try { worker.postMessage({type:'BISSE_OFFLINE_VERSION'},[channel.port2]); }

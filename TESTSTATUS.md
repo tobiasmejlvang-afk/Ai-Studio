@@ -1,5 +1,7 @@
 # Teststatus · Bisse’s Ai Studio 1.7
 
+Se den særskilte [teststatus for Print & Publishing 1.8](quality/1.8/Teststatus.md).
+
 Testet 7. december 2026. Udgavens program-ID er `1.7-pwa-1a03dc7e2cdbb2e2`. Windows- og webpakken indeholder samme browserkode. Testmiljøet brugte Chromium 143.0.7499.0, Node.js 24.22.3 og Python 3.12.16 på Linux x64.
 
 ## Resultater

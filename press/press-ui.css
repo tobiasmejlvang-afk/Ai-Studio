@@ -1,0 +1,141 @@
+.print-studio {
+  --press-surface: #1d1d1e;
+  --press-raised: #262628;
+  --press-line: #424247;
+  --press-text: #f0eeea;
+  --press-muted: #bbb7b0;
+  --press-amber: #ffba65;
+  --press-error: #ffad9e;
+  --press-safe: #d3e2d4;
+  --press-trim: #ffd58a;
+  --press-bleed: #f2a7c2;
+  width: min(1240px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 0;
+  border: 1px solid var(--press-line);
+  border-radius: 12px;
+  color: var(--press-text);
+  background: var(--press-surface);
+  color-scheme: dark;
+  box-shadow: 0 24px 80px #0009;
+}
+
+.print-studio::backdrop { background: #070709c9; }
+.print-studio *, .print-studio *::before, .print-studio *::after { box-sizing: border-box; }
+.print-studio [hidden] { display: none !important; }
+.print-studio h2, .print-studio h3, .print-studio p { margin: 0; }
+.print-studio h2 { font: 500 clamp(1.45rem, 3vw, 2.45rem)/1.13 Georgia, serif; }
+.print-studio h3 { font-size: .99rem; font-weight: 650; }
+.print-kicker { color: var(--press-amber); font-size: .69rem; letter-spacing: .14em; }
+.print-book-name { color: var(--press-muted); font-size: .91rem; overflow-wrap: anywhere; }
+.print-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: clamp(16px, 3vw, 30px);
+  border-bottom: 1px solid var(--press-line);
+  gap: 12px;
+}
+.print-head > div { display: grid; gap: 5px; }
+.print-studio button, .print-studio select, .print-studio input:not([type="checkbox"]) {
+  min-height: 42px;
+  min-width: 0;
+  border: 1px solid var(--press-line);
+  border-radius: 6px;
+  padding: 7px 10px;
+  color: var(--press-text);
+  background: var(--press-raised);
+  font: inherit;
+}
+.print-studio input[type="checkbox"], .print-studio progress { accent-color: var(--press-amber); }
+.print-studio button:hover:not(:disabled) { border-color: var(--press-amber); }
+.print-studio button:disabled { opacity: .63; }
+.print-studio :focus-visible { outline: 2px solid var(--press-amber); outline-offset: 3px; }
+.print-studio .print-close { flex: 0 0 44px; min-height: 44px; padding: 0; font-size: 1.55rem; }
+.print-studio .print-primary { background: var(--press-amber); border-color: var(--press-amber); color: #28170c; font-weight: 700; }
+.print-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); }
+.print-proof { min-width: 0; padding: clamp(12px, 2vw, 24px); }
+.print-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.print-toolbar label { min-height: 42px; display: flex; gap: 6px; align-items: center; }
+.print-toolbar h3 { margin-bottom: 4px; }
+.print-toolbar span, .print-note { font-size: .8rem; line-height: 1.45; color: var(--press-muted); overflow-wrap: anywhere; }
+.print-stage {
+  min-height: clamp(265px, 62vh, 570px);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: clamp(10px, 3vw, 34px);
+  background: #111113;
+  border: 1px solid #363638;
+  border-radius: 8px;
+}
+.print-stage p { font-size: .86rem; color: var(--press-muted); }
+.print-stage p:empty, .print-note:empty { display: none; }
+.print-artboard {
+  display: grid;
+  position: relative;
+  width: min(100%, calc(clamp(250px, 60vh, 510px) * var(--press-ratio, 1)));
+  aspect-ratio: var(--press-ratio, 1);
+  overflow: hidden;
+  background: #f2f0ec;
+  box-shadow: 0 12px 30px #0008;
+}
+.print-artboard canvas { width: 100%; height: auto; display: block; }
+.print-guides { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.print-guides-off { display: none; }
+.print-guides rect { fill: none; stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; filter: drop-shadow(0 1px 1px #000); }
+.print-guide-outer { stroke: var(--press-bleed); }
+.print-guide-trim { stroke: var(--press-trim); }
+.print-guide-safe { stroke: var(--press-safe); }
+.print-legend, .print-pages, .print-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.print-legend { padding-block: 12px; color: var(--press-muted); font-size: .75rem; }
+.print-legend span { display: inline-flex; gap: 5px; align-items: center; }
+.print-legend i { width: 13px; border-top: 2px dashed var(--press-bleed); }
+.print-legend span:nth-child(2) i { border-color: var(--press-trim); }
+.print-legend span:nth-child(3) i { border-color: var(--press-safe); }
+.print-pages [aria-pressed="true"] { border-color: var(--press-amber); color: var(--press-amber); }
+.print-pages span { margin-left: .25em; color: var(--press-amber); font-size: .73em; }
+.print-inspector {
+  min-width: 0;
+  border-left: 1px solid var(--press-line);
+  background: #171719;
+  padding: 14px;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+.print-panel {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--press-line);
+  border-radius: 8px;
+  background: var(--press-surface);
+}
+.print-panel h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.print-panel label { display: grid; gap: 4px; font-size: .81rem; }
+.print-fields { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.print-summary { color: var(--press-muted); font-size: .74rem; font-weight: 500; }
+.print-summary[data-state="error"] { color: var(--press-error); }
+.print-findings { max-height: 175px; overflow: auto; font-size: .78rem; line-height: 1.4; }
+.print-findings ul { display: grid; gap: 7px; list-style: none; margin: 0; padding: 0; }
+.print-findings li { display: grid; padding: 6px 9px; border-left: 2px solid var(--press-amber); background: #292524; }
+.print-findings [data-severity="error"] { border-color: var(--press-error); }
+.print-icc { display: grid; gap: 8px; }
+.print-icc input[type="file"] { width: 100%; }
+.print-panel label.print-review { display: flex; align-items: flex-start; gap: 7px; }
+.print-review input { margin-top: 2px; }
+.print-panel progress { width: 100%; }
+
+@media (max-width: 780px) {
+  .print-studio { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+  .print-main { grid-template-columns: minmax(0, 1fr); }
+  .print-inspector { border-left: 0; border-top: 1px solid var(--press-line); }
+}
+@media (pointer: coarse) {
+  .print-studio button, .print-studio select, .print-studio input:not([type="checkbox"]) { min-height: 44px; }
+}

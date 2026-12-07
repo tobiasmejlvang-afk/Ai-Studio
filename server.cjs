@@ -6,6 +6,7 @@ const {Readable}=require('node:stream');
 const {spawn}=require('node:child_process');
 const {networkInterfaces}=require('node:os');
 const {nativeRoutes}=require('./native-server.cjs');
+const {pressRoutes}=require('./press-server.cjs');
 const release=require('./pwa-release.json');
 const argv=process.argv.slice(2), option=(key, fallback)=>{const i=argv.indexOf(key);return i<0?fallback:argv[i+1];};
 const lan=argv.includes('--lan');
@@ -20,6 +21,7 @@ const scheme=lan?'https':'http';
 const origin=`${scheme}://${host}:${port}`;
 const allowedHosts=new Set([`${host}:${port}`,...(!lan?[`localhost:${port}`]:[])]);
 const native=nativeRoutes({lan,port,secure:lan});
+const press=pressRoutes({root:__dirname,lan});
 const authHash=createHash('sha256').update('Basic '+Buffer.from('bisse:'+password).toString('base64')).digest();
 const authOK=h=>typeof h==='string'&&timingSafeEqual(authHash,createHash('sha256').update(h).digest());
 const failures=new Map();
@@ -65,6 +67,7 @@ async function handler(req,res){
     if(typeof req.url!=='string'||!req.url.startsWith('/')||req.url.startsWith('//'))return reply(res,400,'Ugyldig URL');
     const url=new URL(req.url,own);
     if(url.pathname==='/pwa-health'&&req.method==='GET'){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({service:'BisseStudio',version:release.version,secure:lan,localAI:true}));return;}
+    if(url.pathname==='/press-export'||url.pathname==='/press-export/status'){await press(req,res,url);return;}
     if(url.pathname==='/decode'||url.pathname==='/native/status'||url.pathname.startsWith('/local-model/')){
       if(!routeOK(req,url))return reply(res,405,'API-rute eller metode afvist.');
       if(req.method!=='GET'&&(req.headers.origin!==own||req.headers['x-glassline-local']!=='1'))return reply(res,403,'Kræver bekræftet samme origin og lokal header.');
