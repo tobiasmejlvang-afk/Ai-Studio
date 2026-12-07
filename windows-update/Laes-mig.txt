@@ -1,0 +1,10 @@
+Bisse’s Ai Studio 1.7 · Windows-opdatering
+
+1. Gem en .bisse-kopi af dit projekt.
+2. Luk alle studiets vinduer og faner. Stop den gamle lokale server med Ctrl+C i servervinduet.
+3. Udpak disse filer i den eksisterende programmappe ved siden af Start-Bisses-Ai-Studio.cmd.
+4. Dobbeltklik på Opdater-til-1.7.cmd. Opdatereren henter Windows-pakken fra GitHub og kontrollerer dens SHA-256.
+5. Når opdateringen er gennemført, kør Start-Windows.cmd. Brug samme lokale adresse og browserprofil som før.
+
+Node.js 20 eller nyere skal være installeret, ligesom for selve studiet.
+Hvis GitHub er utilgængelig fra opdatereren, kan du hente Bisse-Ai-Studio-1.7-Windows.zip i browseren. Læg ZIP-filen i den samme programmappe og kør opdatereren igen. Filens SHA-256 kontrolleres også ved lokal opdatering.

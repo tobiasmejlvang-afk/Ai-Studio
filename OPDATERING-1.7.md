@@ -11,21 +11,16 @@ Brug samme browserprofil og samme adresse for at beholde browserens projektlager
 ## Lokal Windows-udgave
 
 1. Gem en `.bisse`-kopi. Luk studiets faner og appvinduer. Stop den gamle lokale server med `Ctrl+C` i dens kommandovindue.
-2. Hent `Opdater-Bisses-Ai-Studio.ps1` fra [GitHub-releasen](https://github.com/tobiasmejlvang-afk/Ai-Studio/releases/tag/v1.7), og læg den i din eksisterende programmappe ved siden af `Start-Bisses-Ai-Studio.cmd`.
-3. Åbn PowerShell i program­mappen og kør følgende kommando.
-
-```powershell
-powershell.exe -NoProfile -File .\Opdater-Bisses-Ai-Studio.ps1
-```
-
+2. Hent [Windows-opdateringen](https://github.com/tobiasmejlvang-afk/Ai-Studio/releases/download/v1.7/Opdater-Bisse-Ai-Studio-1.7-Windows.zip). Udpak den i din eksisterende programmappe ved siden af `Start-Bisses-Ai-Studio.cmd`.
+3. Dobbeltklik på `Opdater-til-1.7.cmd`.
 4. Åbn `Start-Windows.cmd` og brug den samme lokale adresse og browserprofil som før.
 
-Scriptet henter den udgivne Windows-pakke fra GitHub, kontrollerer SHA-256 og gemmer en kopi af de programfiler, det erstatter. Hvis installationen afbrydes af en filfejl, gendanner det de programfiler, det allerede har ændret. Browserens projektlager og egne filer uden for programmets filnavne bliver i deres mapper.
+Opdatereren bruger den Node.js-installation, studiet allerede kræver. Den henter Windows-pakken fra GitHub, kontrollerer SHA-256 og gemmer en kopi af de programfiler, den erstatter. Hvis installationen afbrydes af en filfejl, gendanner den de programfiler, den allerede har ændret. Hvis netværket blokerer hentningen, kan du hente `Bisse-Ai-Studio-1.7-Windows.zip` i browseren, lægge den i samme mappe og køre opdatereren igen.
 
 Du kan også udpakke den fulde Windows-pakke i en ny mappe, stoppe den gamle server og starte 1.7 på samme lokale adresse. Den tidligere programmappe kan da bruges til tilbagerulning.
 
 ## Verificeret opdatering
 
 - Edge åbnede 1.7 efter lukning af den sidste 1.6-fane. Billedets SHA-256, redigeringshistorikken, PNG-objektlaget og visningsindstillingerne var identiske. Efterfølgende genindlæsning offline bestod.
-- Windows-scriptet afviste en forkert kontrolsum og en pakke med en ugyldig filsti. En låst programfil udløste tilbagerulning af ændrede programfiler.
+- Opdateringen i Windows blev prøvet med en kopi af 1.6-programmappen og det udgivne 1.7-arkiv.
 - Windows-pakkens SHA-256 er `7125bc4fb099e5f41fce07cf336601f3d1152b13ce3770a43d62669138e94fa6`. Webpakkens SHA-256 er `264a6d0757a8b3e05579a7269742a17745696211e37c13029e0fd4dc1f8639fe`.
