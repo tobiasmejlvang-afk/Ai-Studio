@@ -1,18 +1,18 @@
-# Installation og brug · Bisse’s Ai Studio 1.9
+# Installation og brug · Bisse’s Ai Studio 1.10
 
 ## Vælg pakke
 
 | Pakke | Passer til | Medfølger |
 | --- | --- | --- |
-| **Bisse-Ai-Studio-1.9-Windows.zip** | En Windows-pc eller en Galaxy Tab S8 Ultra, som skal kunne bruge pc’ens lokale model | Lokal studioserver, browsereditor, MI-GAN, RAW/HEIF samt CMYK og PDF/X-4 på Windows-pc’en |
-| **Bisse-Ai-Studio-1.9-Web.zip** | En statisk HTTPS-vært, hvorfra du installerer på Windows eller tablet | Browsereditor, offline-motivmodel, trykkontrol, korrektur, RGB-eksport, manifest og service worker |
+| **Bisse-Ai-Studio-1.10-Windows.zip** | En Windows-pc eller en Galaxy Tab S8 Ultra, som skal kunne bruge pc’ens lokale model | Lokal studioserver, browsereditor, MI-GAN, RAW/HEIF samt ICC-farveprøve, CMYK og PDF/X-4 på Windows-pc’en |
+| **Bisse-Ai-Studio-1.10-Web.zip** | En statisk HTTPS-vært, hvorfra du installerer på Windows eller tablet | Browsereditor, offline-motivmodel, trykkontrol, korrektur, RGB-eksport, manifest og service worker |
 
 Begge pakker er selvstændige udgivelser. Dine projekter kan flyttes mellem installationer med **Gem projekt** og **Åbn projekt**. [Tryk og udgivelse](quality/1.8/TRYK-OG-FARVE.md)
 
 ## Windows
 
 1. Bruger du allerede studiet, så følg først [opdatering og tilbagerulning](#opdatering-og-tilbagerulning).
-2. Pak hele Windows-arkivet ud i en ny mappe, f.eks. `Bisse-Studio-1.9` i Dokumenter. Placér mappen et sted, hvor du har skriveadgang. Behold mappestrukturen efter udpakningen.
+2. Pak hele Windows-arkivet ud i en ny mappe, f.eks. `Bisse-Studio-1.10` i Dokumenter. Placér mappen et sted, hvor du har skriveadgang. Behold mappestrukturen efter udpakningen.
 3. Installér en understøttet Node.js LTS, hvis pc’en mangler Node. Startfilen kræver version 20 eller nyere. Tjek eventuelt i PowerShell med `node --version`. [Hent Node.js](https://nodejs.org/en/download)
 4. Dobbeltklik på **Start-Windows.cmd**, og lad kommandovinduet stå åbent. Åbn `http://127.0.0.1:47612/` i Edge eller Chrome, hvis browseren ikke åbner selv. Loopback-adressen kan også installeres som PWA.
 5. Åbn **App og opdateringer** nederst til højre. Vent på **Offline-cache klar**. Vælg **Installér app**, eller brug browserens installationsikon eller installationsmenu. Åbn derefter studiet fra Start-menuen i den samme browserprofil.
@@ -57,7 +57,7 @@ En Galaxy kan installere webudgaven direkte fra en betroet HTTPS-vært. Vil du o
 
 ## Statisk webudgave
 
-1. Pak **Bisse-Ai-Studio-1.9-Web.zip** ud. Servér filerne fra mappen med **index.html**, inklusive alle undermapper, på din egen HTTPS-vært. Du kan også bruge en undermappe som `/studio/`. Sørg for, at undermappens adresse slutter med skråstreg.
+1. Pak **Bisse-Ai-Studio-1.10-Web.zip** ud. Servér filerne fra mappen med **index.html**, inklusive alle undermapper, på din egen HTTPS-vært. Du kan også bruge en undermappe som `/studio/`. Sørg for, at undermappens adresse slutter med skråstreg.
 2. Værten skal levere almindelige filer med korrekt MIME-type for JavaScript, WebAssembly (`application/wasm`) og manifest (`application/manifest+json`). Bevar filnavne og bytes. Lad den reelle **sw.js** være tilgængelig i appens mappe. Undgå viderestilling af manglende statiske filer til en HTML-forside.
 3. Åbn webadressen, og vent på **App og opdateringer → Offline-cache klar**. Installér via knappen eller browserens menu, som på Windows og Galaxy ovenfor. Åbning af selve ZIP-filen eller af `index.html` som lokal fil giver ingen service worker.
 4. Et statisk websted kører browserens funktioner. Ved funktioner, som kræver studioserveren, skal du åbne Windows-udgavens loopback-adresse eller tabletadressen fra det foregående afsnit. Brug en `.bisse`-fil til at flytte projektet, hvis du skifter mellem webudgaven og pc’ens server.
@@ -101,14 +101,14 @@ Offline-cachen rummer forudvalgte programfiler og browserens model. Projektet li
 1. **Mens den gamle udgave kører**, afslut igangværende modeljobs, gem objektlag og andre kladder, og vælg **Gem projekt**. Gem filen uden for programmappen med versionen i navnet. Tag en kopi af hvert projekt, du vil kunne genåbne i den gamle udgave.
 2. Luk **alle** studiets appvinduer og browserfaner på de berørte enheder. Stop den gamle server med **Ctrl+C**. Dette er især vigtigt ved skift fra 1.6, hvor den tidligere service worker kan have en anden opdateringsstrategi. Behold den gamle programmappe.
 3. Udpak hele den nye pakke i en **ny** mappe. Start dens server. Brug samme protokol, værtsnavn/IP, port og browserprofil som før. Hvis den gamle adresse var `localhost`, vil `127.0.0.1` have sit eget browserlager. På et statisk websted skal appens adresse og undermappe bevares. Gør hele den nye mappe tilgængelig samlet.
-4. Åbn studiet, og brug **App og opdateringer → Kontrollér opdatering**, hvis panelet er tilgængeligt. Service workeren kontrollerer programfilerne mod deres SHA-256-værdier. Når panelet melder **Ny version er klar**, luk igen alle studiets vinduer og faner på enheden. Genåbn, kontrollér versionsnummer 1.9 og vent på **Offline-cache klar**. Gem projektet, før du foretager yderligere ændringer.
+4. Åbn studiet, og brug **App og opdateringer → Kontrollér opdatering**, hvis panelet er tilgængeligt. Service workeren kontrollerer programfilerne mod deres SHA-256-værdier. Når panelet melder **Ny version er klar**, luk igen alle studiets vinduer og faner på enheden. Genåbn, kontrollér versionsnummer 1.10 og vent på **Offline-cache klar**. Gem projektet, før du foretager yderligere ændringer.
 5. Ved **tilbagerulning** gemmer du også det nye arbejde i en særskilt `.bisse`, lukker alle vinduer, stopper den nye server og starter den gamle mappe på samme adresse. Genåbn online og luk/genåbn om nødvendigt igen for at lade dens egen service worker overtage. Åbn din **projektkopi fra før opgraderingen**. I prøven afviste 1.4.2 et nyere projekt med indlejrede objektlag.
 
 Du kan kontrollere et downloadet arkiv i PowerShell. Sammenhold den viste værdi for netop den fil med den angivne SHA-256 for samme udgivelse.
 
 ```powershell
-Get-FileHash '.\Bisse-Ai-Studio-1.9-Windows.zip' -Algorithm SHA256
-Get-FileHash '.\Bisse-Ai-Studio-1.9-Web.zip' -Algorithm SHA256
+Get-FileHash '.\Bisse-Ai-Studio-1.10-Windows.zip' -Algorithm SHA256
+Get-FileHash '.\Bisse-Ai-Studio-1.10-Web.zip' -Algorithm SHA256
 ```
 
 ## Hvis noget driller

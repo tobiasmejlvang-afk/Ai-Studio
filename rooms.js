@@ -1105,7 +1105,7 @@
               <div class="room-actions">${['print-pdf', 'print', 'print-zip'].map((id) =>
                 `<button data-design-export="${id}"${disabled}>${designActions[id]}</button>`).join('')}
               </div>
-              <p class="room-hint">Hurtig eksport af tryk-PDF og tryksider i RGB. Åbn Tryk og udgivelse for sidekorrektur, trykkontrol og lokale CMYK-formater.</p>
+              <p class="room-hint">Hurtig eksport af tryk-PDF og tryksider i RGB. Åbn Tryk og udgivelse for trykkontrol, ICC-farveprøve, CMYK og PDF/X-4.</p>
             </fieldset>
             ${exportTask ? '<button data-design="cancel-export">Stop eksport</button>' : ''}
             <p role="status" data-design-status>${safe(progress)}</p>

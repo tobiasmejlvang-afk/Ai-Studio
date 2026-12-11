@@ -118,8 +118,9 @@
     return lines;
   }
 
-  function textElement(ctx, element, frame) {
-    const fontSize = number(value(element.fontSizeMm, 4), 0.5, 120, 'Et tekstfelt har en ugyldig skriftstørrelse.');
+  function textLayout(ctx, element, frame) {
+    const fromPoints = Number.isFinite(element.fontSizePt) ? element.fontSizePt * 25.4 / 72 : 4;
+    const fontSize = number(value(element.fontSizeMm, fromPoints), 0.5, 120, 'Et tekstfelt har en ugyldig skriftstørrelse.');
     const typeface = {
       serif: 'Georgia, serif', sans: 'Segoe UI, sans-serif', 'sans-serif': 'Segoe UI, sans-serif',
       mono: 'Consolas, monospace', Georgia: 'Georgia, serif', 'Segoe UI': 'Segoe UI, sans-serif'
@@ -133,10 +134,19 @@
     const textX = frame.x + (align === 'center' ? frame.width / 2 : align === 'right' ? frame.width : 0);
     const lineHeight = fontSize * Math.max(1.05, Math.min(2.5, value(element.lineHeight, 1.23)));
     const lines = wordLines(text, ctx, frame.width);
+    const clipped = text.length > 0 && ((lines.length - 1) * lineHeight + fontSize > frame.height ||
+      lines.some(line => ctx.measureText(line).width > frame.width));
+    return {textX,lineHeight,lines,clipped};
+  }
+
+  function textElement(ctx, element, frame) {
+    const {textX,lineHeight,lines,clipped} = textLayout(ctx,element,frame);
     clip(ctx, frame);
     for (const [index, line] of lines.entries()) ctx.fillText(line, textX, frame.y + index * lineHeight);
-    return text.length > 0 && (lines.length - 1) * lineHeight + fontSize > frame.height;
+    return clipped;
   }
+
+  const textClips = (element, context) => textLayout(context,element,frameOf(element)).clipped;
 
   function shape(ctx, type, frame) {
     if (type === 'ellipse') {
@@ -497,10 +507,11 @@
     }
     aborted(signal);
     notify('done',pages.length,'Eksporten er klar.');
-    return {blob,name,format,report,pages:report.pages};
+    const pagePng = format === 'zip' && output.length === 1 ? output[0].blob : undefined;
+    return {blob,name,format,report,pages:report.pages,pagePng};
   }
 
-  const api = Object.freeze({geometry,paint,exportBook,limits});
+  const api = Object.freeze({geometry,paint,exportBook,limits,textClips});
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PrintExport = api;
 })(globalThis);

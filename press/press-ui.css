@@ -84,12 +84,14 @@
   box-shadow: 0 12px 30px #0008;
 }
 .print-artboard canvas { width: 100%; height: auto; display: block; }
-.print-guides { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.print-guides, .print-finding-marker { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .print-guides-off { display: none; }
 .print-guides rect { fill: none; stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; filter: drop-shadow(0 1px 1px #000); }
 .print-guide-outer { stroke: var(--press-bleed); }
 .print-guide-trim { stroke: var(--press-trim); }
 .print-guide-safe { stroke: var(--press-safe); }
+.print-finding-marker > * { fill: #ffc47819; stroke: var(--press-amber); stroke-width: 3; vector-effect: non-scaling-stroke; filter: drop-shadow(0 1px 2px #000); }
+.print-finding-marker [data-severity="error"] { fill: #ffad9e19; stroke: var(--press-error); }
 .print-legend, .print-pages, .print-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .print-legend { padding-block: 12px; color: var(--press-muted); font-size: .75rem; }
 .print-legend span { display: inline-flex; gap: 5px; align-items: center; }
@@ -125,8 +127,19 @@
 .print-findings ul { display: grid; gap: 7px; list-style: none; margin: 0; padding: 0; }
 .print-findings li { display: grid; padding: 6px 9px; border-left: 2px solid var(--press-amber); background: #292524; }
 .print-findings [data-severity="error"] { border-color: var(--press-error); }
+.print-findings li:has(.print-finding-button) { padding: 0; }
+.print-studio .print-finding-button { display: grid; gap: 2px; padding: 6px 9px; min-height: 44px; border: 0; border-radius: 0; text-align: start; background: transparent; }
+.print-studio .print-finding-button[aria-pressed="true"] { text-decoration: underline; background: #443529; }
+.print-studio .print-finding-button:focus-visible { outline-offset: -3px; }
 .print-icc { display: grid; gap: 8px; }
 .print-icc input[type="file"] { width: 100%; }
+.print-icc-proof { display: grid; min-width: 0; width: 100%; gap: 12px; }
+.print-icc-proof > header { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.print-icc-pair { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(6px, 1.4vw, 14px); }
+.print-icc-pair figure { display: grid; min-width: 0; align-content: start; gap: 6px; margin: 0; }
+.print-icc-pair figcaption { color: var(--press-text); font-size: .79rem; }
+.print-icc-pair img { display: block; width: 100%; box-shadow: 0 7px 22px #0007; }
+#book-press-icc-metrics { overflow-wrap: anywhere; color: var(--press-text); }
 .print-panel label.print-review { display: flex; align-items: flex-start; gap: 7px; }
 .print-review input { margin-top: 2px; }
 .print-panel progress { width: 100%; }

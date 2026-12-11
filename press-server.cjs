@@ -13,10 +13,13 @@ const formats = {
   'cmyk-pdf': {name:'bog-cmyk.pdf', type:'application/pdf'},
   'cmyk-tiff': {name:'bog-cmyk-tiff.zip', type:'application/zip'},
   pdfx4: {name:'bog-pdfx4.pdf', type:'application/pdf'},
+  'icc-proof': {name:'icc-farveprove.json', type:'application/json; charset=utf-8'},
 };
 const maxIccBytes = 8 * 1024 * 1024;
 const maxZipBytes = 140 * 1024 * 1024;
 const maxResultBytes = 460 * 1024 * 1024;
+const maxProofZipBytes = 96 * 1024 * 1024;
+const maxProofResultBytes = 104 * 1024 * 1024;
 const tempParent = resolve(tmpdir());
 
 class PressError extends Error {
@@ -80,8 +83,8 @@ const cleanup = directory => {
   return rm(target,{recursive:true,force:true,maxRetries:3,retryDelay:120});
 };
 
-async function receive(req, iccPath, zipPath, profileSize, signal) {
-  const totalLimit=profileSize+maxZipBytes;
+async function receive(req, iccPath, zipPath, profileSize, zipLimit, signal) {
+  const totalLimit=profileSize+zipLimit;
   const declared=Number(req.headers['content-length']);
   if(Number.isFinite(declared) && (declared<=profileSize || declared>totalLimit)){
     throw new PressError(413,'size','Trykpakken overskrider grænsen eller mangler RGB-sider.');
@@ -94,7 +97,7 @@ async function receive(req, iccPath, zipPath, profileSize, signal) {
       signal.throwIfAborted();
       const remain=Math.max(0,profileSize-total);
       total+=part.length;
-      if(total>totalLimit)throw new PressError(413,'size','Trykpakken overstiger 140 MB. Vælg lavere opløsning eller færre sider.');
+      if(total>totalLimit)throw new PressError(413,'size',`Trykpakken overstiger ${zipLimit / 1024 ** 2} MiB. Vælg lavere opløsning eller færre sider.`);
       const edge=Math.min(remain,part.length);
       if(edge>0)await icc.writeFile(part.subarray(0,edge));
       if(edge<part.length)await zip.writeFile(part.subarray(edge));
@@ -115,19 +118,27 @@ async function fileDigest(file) {
 
 function pressRoutes({root,lan}) {
   const worker=createWorker(root);
-  let currentProbe, probeAt=0, busy=false;
+  let currentProbe, probeExpires=0, busy=false;
   const unavailable = message=>({available:false,formats:[],validator:{name:'',version:'',available:false},message});
   function status() {
     if(lan || process.platform!=='win32')return Promise.resolve(unavailable('Brug den lokale Windows-app til CMYK og PDF/X-4.'));
-    if(!currentProbe || Date.now()-probeAt>25_000){
-      probeAt=Date.now();
-      currentProbe=worker(['--status'],{timeout:15_000}).then(result=>{
+    if(!currentProbe || Date.now()>probeExpires){
+      probeExpires=Infinity;
+      currentProbe=worker(['--status'],{timeout:45_000}).then(result=>{
         if(result.cmyk!==true)return unavailable(result.message||'Klargør det lokale trykværktøj.');
         const hasValidator=result.pdfx4===true && Boolean(result.engine) && Boolean(result.version);
-        return {available:true,formats:hasValidator?Object.keys(formats):['cmyk-pdf','cmyk-tiff'],
+        const supportsProof=result.iccProof===true && Number.isSafeInteger(result.proofMaxPixels) && Number.isSafeInteger(result.proofMaxPpi);
+        const enabled=['cmyk-pdf','cmyk-tiff'];
+        if(hasValidator)enabled.push('pdfx4');
+        if(supportsProof)enabled.push('icc-proof');
+        return {available:true,formats:enabled,
+          ...(supportsProof?{proofMaxPixels:result.proofMaxPixels,proofMaxPpi:result.proofMaxPpi}:{}),
           validator:{name:hasValidator?result.engine:'',version:hasValidator?result.version:'',available:hasValidator},
           message:result.message||''};
-      }).catch(()=>unavailable('Den lokale Python, Pillow eller trykkomponenterne mangler. Se startvejledningen.'));
+      }).catch(()=>unavailable('Den lokale Python, Pillow eller trykkomponenterne mangler. Se startvejledningen.')).then(result=>{
+        probeExpires=Date.now()+(result.available?25_000:3_000);
+        return result;
+      });
     }
     return currentProbe;
   }
@@ -152,6 +163,11 @@ function pressRoutes({root,lan}) {
       if(!Object.hasOwn(formats,format) || !['relative','perceptual'].includes(intent) || !Number.isSafeInteger(profileSize)||profileSize<128||profileSize>maxIccBytes){
         throw new PressError(400,'settings','Vælg en gyldig CMYK-profil, gengivelsesmetode og et gyldigt eksportformat.');
       }
+      const proof=format==='icc-proof';
+      const tacLimit=proof?Number(req.headers['x-bisse-press-tac-limit']??300):300;
+      if(proof&&(!Number.isSafeInteger(tacLimit)||tacLimit<1||tacLimit>400)){
+        throw new PressError(400,'tac_limit','Vælg en samlet farvegrænse mellem 1 og 400 %.');
+      }
       const ready=await status();
       if(!ready.formats.includes(format))throw new PressError(503,'unavailable',ready.message||'Den valgte trykeksport er ikke klar.');
       if(busy)throw new PressError(409,'busy','En anden lokal trykeksport er i gang.');
@@ -162,10 +178,12 @@ function pressRoutes({root,lan}) {
       if(res.destroyed)stop();
       directory=await mkdtemp(join(tempParent,'bisse-press-'));
       const icc=join(directory,'printer.icc'),zip=join(directory,'trykgrundlag.zip'),target=formats[format],output=join(directory,target.name);
-      await receive(req,icc,zip,profileSize,controller.signal);
-      const result=await worker(['--input',zip,'--icc',icc,'--format',format,'--intent',intent,'--output',output],{signal:controller.signal});
+      await receive(req,icc,zip,profileSize,proof?maxProofZipBytes:maxZipBytes,controller.signal);
+      const args=['--input',zip,'--icc',icc,'--format',format,'--intent',intent,'--output',output];
+      if(proof)args.push('--tac-limit',String(tacLimit));
+      const result=await worker(args,{signal:controller.signal,timeout:proof?120_000:240_000});
       const details=await stat(output);
-      if(!details.isFile()||details.size<10||details.size>maxResultBytes)throw new PressError(422,'result_size','Trykfilen har en ugyldig størrelse.');
+      if(!details.isFile()||details.size<10||details.size>(proof?maxProofResultBytes:maxResultBytes))throw new PressError(422,'result_size','Trykfilen har en ugyldig størrelse.');
       const headers={'Content-Type':target.type,'Content-Length':details.size,'Content-Disposition':`attachment; filename="${target.name}"`,'Cache-Control':'no-store'};
       if(format==='pdfx4'){
         const receipt=result.validator;

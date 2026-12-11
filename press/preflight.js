@@ -3,6 +3,7 @@
 
   const inchesInMm = 25.4;
   const epsilon = 0.000001;
+  const displayNumber = new Intl.NumberFormat("da-DK",{maximumFractionDigits:2});
   const defaultCrop = Object.freeze({x:0,y:0,width:1,height:1});
   const baseProfile = {bleedMm:3,safeMm:5,gutterMm:0,targetPpi:300,minimumPpi:200,minimumTextPt:7,colorMode:"srgb",facingPages:false};
   const preset = (id,name,trimWidthMm,trimHeightMm,options={}) =>
@@ -24,18 +25,14 @@
     const defaultValues = Object.hasOwn(profiles,source.id) ? profiles[source.id] : baseProfile;
     const profile = {...defaultValues,...source};
     const limits = {
-      trimWidthMm:[10,2400,"Sidebredden","mm"],
-      trimHeightMm:[10,2400,"Sidehøjden","mm"],
-      bleedMm:[0,50,"Udfaldet","mm"],
-      safeMm:[0,240,"Sikkerhedsafstanden","mm"],
-      gutterMm:[0,240,"Indermargenen","mm"],
-      targetPpi:[36,2400,"Målopløsningen","ppi"],
-      minimumPpi:[1,2400,"Minimumsopløsningen","ppi"],
-      minimumTextPt:[0,99,"Den mindste skriftstørrelse","pt"],
+      trimWidthMm:[10,2400,"Færdig bredde","mm"],trimHeightMm:[10,2400,"Færdig højde","mm"],
+      bleedMm:[0,50,"Udfald","mm"],safeMm:[0,240,"Sikkerhedsafstand","mm"],gutterMm:[0,240,"Indermargen","mm"],
+      targetPpi:[36,2400,"Målopløsning","ppi"],minimumPpi:[1,2400,"Minimumsopløsning","ppi"],
+      minimumTextPt:[0,99,"Mindste skriftstørrelse","pt"],
     };
     for (const [field,[minimum,maximum,label,unit]] of Object.entries(limits)) {
       if (!Number.isFinite(profile[field]) || profile[field]<minimum || profile[field]>maximum) {
-        throw Error(`${label} skal ligge mellem ${minimum} og ${maximum} ${unit}.`);
+        throw Error(`${label} skal ligge mellem ${displayNumber.format(minimum)} og ${displayNumber.format(maximum)} ${unit}.`);
       }
     }
     if (profile.minimumPpi>profile.targetPpi) throw Error("Minimumsopløsningen skal ligge under eller på målopløsningen.");
@@ -218,7 +215,7 @@
     return new Map(Object.entries(assets??{}));
   }
 
-  function analyze({profile:input="a4",pages=[],assets=[]}={}) {
+  function analyze({profile:input="a4",pages=[],assets=[]}={}, {textClips}={}) {
     const profile=normalizeProfile(input);
     const sources=assetMap(assets);
     const counts={error:0,warning:0,info:0};
@@ -277,12 +274,18 @@
             }
           }
         }
-        if (text && Number.isFinite(element.fontSizePt) && element.fontSizePt<profile.minimumTextPt) {
-          record("text-size","warning",`Teksten er ${element.fontSizePt} pt.`,
-            `Vælg mindst ${profile.minimumTextPt} pt eller aftal læsbarheden med trykkeriet.`,elementId,elementMarker);
-        }
-        if (text && (element.overflow===true || (Number.isFinite(element.measuredHeightMm) && element.measuredHeightMm>frame.height+epsilon))) {
-          record("text-overflow","error","Hele teksten kan ikke være i rammen.","Gør tekstrammen større, eller forkort teksten.",elementId,elementMarker);
+        if (text) {
+          const fontSizePt = Number.isFinite(element.fontSizeMm) ? element.fontSizeMm * 72 / inchesInMm : element.fontSizePt;
+          if (Number.isFinite(fontSizePt) && fontSizePt<profile.minimumTextPt) {
+            record("text-size","warning",`Teksten er ${displayNumber.format(fontSizePt)} pt.`,
+              `Vælg mindst ${displayNumber.format(profile.minimumTextPt)} pt eller aftal læsbarheden med trykkeriet.`,elementId,elementMarker);
+          }
+          const overflow = element.overflow===true || (Number.isFinite(element.measuredHeightMm) && element.measuredHeightMm>frame.height+epsilon);
+          if (overflow) {
+            record("text-overflow","error","Hele teksten kan ikke være i rammen.","Gør tekstrammen større, eller forkort teksten.",elementId,elementMarker);
+          } else if (textClips?.(element)===true) {
+            record("text-clipped","warning","Teksten klippes ved eksport.","Gør tekstrammen større, eller forkort teksten.",elementId,elementMarker);
+          }
         }
         if (!text) {
           for (const {edge,marker} of bleedIssues(polygon,element,profile)) {
