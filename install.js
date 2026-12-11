@@ -82,7 +82,7 @@
     channel.port1.onmessage = ({data}) => {
       clearTimeout(timer);channel.port1.close();
       if (verification!==current) return;
-      verified = typeof data?.release === 'string' && data.release.startsWith('1.10-pwa-');
+      verified = typeof data?.release === 'string' && data.release.startsWith('1.10.1-pwa-');
       render();
     };
     try { worker.postMessage({type:'BISSE_OFFLINE_VERSION'},[channel.port2]); }

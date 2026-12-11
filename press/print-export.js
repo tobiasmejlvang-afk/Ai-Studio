@@ -198,7 +198,8 @@
     const target = options.preview ? makeCanvas(g.widthPx, g.heightPx) : canvas;
     target.width = g.widthPx;
     target.height = g.heightPx;
-    const ctx = target.getContext('2d', {alpha:false, colorSpace:'srgb'});
+    // Export reads back the full raster. Keep its rendering on a single software path.
+    const ctx = target.getContext('2d', {alpha:false, colorSpace:'srgb', willReadFrequently:!options.preview});
     if (!ctx) throw new Error('Browserens billedmotor kunne ikke startes.');
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';

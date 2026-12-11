@@ -1,6 +1,6 @@
 # Teststatus · Bisse’s Ai Studio 1.7
 
-Se [teststatus for ICC-farveprøve og trykeksport i 1.10](quality/1.10/Teststatus.md). Se også den særskilte [teststatus for Grafit/Rav og dansk i 1.9](quality/1.9/Teststatus.md) og [teststatus for Tryk og udgivelse i 1.8](quality/1.8/Teststatus.md). Resultaterne herunder gælder den historiske 1.7-udgave.
+Se [teststatus for sammenligning af CMYK-eksporter i 1.10.1](quality/1.10.1/Teststatus.md) og [teststatus for ICC-farveprøve og trykeksport i 1.10](quality/1.10/Teststatus.md). Se også den særskilte [teststatus for Grafit/Rav og dansk i 1.9](quality/1.9/Teststatus.md) og [teststatus for Tryk og udgivelse i 1.8](quality/1.8/Teststatus.md). Resultaterne herunder gælder den historiske 1.7-udgave.
 
 Testet 7. december 2026. Udgavens program-ID er `1.7-pwa-1a03dc7e2cdbb2e2`. Windows- og webpakken indeholder samme browserkode. Testmiljøet brugte Chromium 143.0.7499.0, Node.js 24.22.3 og Python 3.12.16 på Linux x64.
 
